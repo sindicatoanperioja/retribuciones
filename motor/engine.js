@@ -2507,6 +2507,16 @@ function setGenericData(field, array){
   GENERIC_DATA[field] = array.slice();
   resolveAllSalaryData();
 }
+// Un valor escrito en la ficha de una comunidad y distinto del que se va a usar significa que se ha
+// olvidado ponerlo en `overrides`: se anota aquí y la comprobación (comprobar.js) falla.
+const VALORES_IGNORADOS = [];
+for (const [community, def] of Object.entries(COMUNIDADES)) {
+  for (const f of (def.genericFields || GENERIC_FIELDS)) {
+    const escrito = def.salaryData[f];
+    const usado = (def.overrides || {})[f] || GENERIC_DATA[f];
+    if (escrito && String(escrito) !== String(usado)) VALORES_IGNORADOS.push({ community, field: f, escrito, usado });
+  }
+}
 resolveAllSalaryData();
 
 // ============================================================================
@@ -2885,7 +2895,7 @@ global.SalaryEngine = {
   groupOf, cuerpoIndex, computeCommunity, computeNational, computeAll, normSituacion, resolveSingulares, resolveSingularesFor,
   buildFlags, pagaExtraItemsFor, jornadaFactor, JEFE_INSPECCION,
   GENERIC_DATA, GENERIC_FIELDS, SS_RATES, getOverride, setOverride, setGenericData,
-  resolveSalaryData, resolveAllSalaryData, recalcMadridCargoDirectivo
+  resolveSalaryData, resolveAllSalaryData, recalcMadridCargoDirectivo, VALORES_IGNORADOS
 };
 if (typeof module !== 'undefined') module.exports = global.SalaryEngine;
 

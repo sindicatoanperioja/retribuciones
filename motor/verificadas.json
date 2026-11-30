@@ -1,0 +1,58 @@
+[
+  {
+    "titulo": "La Rioja, carrera Grado II de Secundaria",
+    "comunidad": "La Rioja",
+    "perfil": { "anios": 12, "carreraGeneral": "SI" },
+    "lineas": { "Carrera profesional (Grado I/II)": 141.41 },
+    "fuente": "Acuerdo de 13-07-2026 (BOR 15-09-2026, Resolución 1437/2026): 1.759,73 €/año con el 12,5 % de 2026, en 14 pagas",
+    "revisado": "2026-11-19"
+  },
+  {
+    "titulo": "La Rioja, carrera Grado II de Maestros",
+    "comunidad": "La Rioja",
+    "perfil": { "cuerpo": "597-Maestros", "anios": 12, "carreraGeneral": "SI" },
+    "lineas": { "Carrera profesional (Grado I/II)": 108.72 },
+    "fuente": "Acuerdo de 13-07-2026 (BOR 15-09-2026): 1.352,90 €/año con el 12,5 % de 2026, en 14 pagas",
+    "revisado": "2026-11-19"
+  },
+  {
+    "titulo": "La Rioja, carrera Grado I de Secundaria",
+    "comunidad": "La Rioja",
+    "perfil": { "anios": 6, "carreraGeneral": "SI" },
+    "lineas": { "Carrera profesional (Grado I/II)": 104.73 },
+    "fuente": "BOR 15-09-2026: Grado I sin cambios en 2026",
+    "revisado": "2026-11-19"
+  },
+  {
+    "titulo": "Navarra, antigüedad de Secundaria con 12 años",
+    "comunidad": "Navarra",
+    "perfil": { "anios": 12 },
+    "lineas": { "Antigüedad (escala de grados/quinquenios)": 251.59 },
+    "fuente": "Retribuciones 2026 del Gobierno de Navarra y Guía ANPE Navarra 2026-2027, pág. 10",
+    "revisado": "2026-11-19"
+  },
+  {
+    "titulo": "Canarias, isla no capitalina: trienios y residencia",
+    "comunidad": "Canarias",
+    "perfil": { "anios": 12, "islaNoCapitalina": "SI" },
+    "lineas": { "Trienios": 213.56, "Residencia (isla no capitalina)": 695.73 },
+    "fuente": "Gobierno de Canarias, retribuciones 2026 del personal docente: trienio A1 53,39 €; isla menor 542,93 € más 38,20 € por trienio",
+    "revisado": "2026-12-01"
+  },
+  {
+    "titulo": "Valencia, destino de Inspección",
+    "comunidad": "Valencia",
+    "perfil": { "cuerpo": "510-Inspección", "anios": 12 },
+    "lineas": { "Complemento de destino": 1041.22 },
+    "fuente": "Decreto 10/2026 (DOGV 10312 bis, tabla 2, Inspectors/res A1-28), según la revisión de ANPE del 2-10-2026",
+    "revisado": "2026-12-01"
+  },
+  {
+    "titulo": "Asturias, evaluación docente con 5 años cumplidos",
+    "comunidad": "Asturias",
+    "perfil": { "anios": 5, "carreraGeneral": "SI" },
+    "lineas": { "Evaluación Docente / Carrera Profesional": 257.3 },
+    "fuente": "Criterio de la ficha de la app: tramo A desde 5 años cumplidos",
+    "revisado": "2026-12-01"
+  }
+]

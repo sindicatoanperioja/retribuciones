@@ -1,0 +1,3 @@
+#!/bin/sh
+# Detiene el commit si la app no pasa la comprobación.
+exec node motor/comprobar.js
