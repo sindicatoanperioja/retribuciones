@@ -509,12 +509,9 @@ COMUNIDADES['Canarias'] = {
       + d.productividad[idx]*2;
     if (items){
       items.push({label:'Sueldo base', monthly: d.sueldoBase[idx]});
-      // Source quirk (Nómina mensual!row18): G18 = IF($C$10="NO", trienios*INT(años/3), 0) — the
-      // monthly DISPLAY row for "Trienios" is hard-zeroed when islaNoCapitalina="SI" (its value is
-      // instead folded into the "Residencia (isla no capitalina)" line's own trienios component via
-      // trieniosResidenciaNoCapitalina). The ANNUAL formula has no such gate (validated as-is), so
-      // `monthly` keeps the true (annual-matching) rate and only `displayMonthly` is zeroed.
-      if (b>0) items.push({label:'Trienios', monthly: d.trienios[idx]*b, displayMonthly: si(flags.islaNoCapitalina) ? 0 : d.trienios[idx]*b});
+      // Los trienios ordinarios se cobran en todas las islas. El "Trienio I. Menor" de la tabla oficial es
+      // un añadido de la indemnización por residencia y va en la línea de Residencia.
+      if (b>0) items.push({label:'Trienios', monthly: d.trienios[idx]*b});
       items.push({label:'Complemento de destino', monthly: d.destino[idx]});
       items.push({label:'Complemento específico (general o básico)', monthly: d.especifico[idx]});
       items.push({label:'Cargo directivo', monthly: cargoAmt});
@@ -857,13 +854,7 @@ COMUNIDADES['Asturias'] = {
       if (d.directorEOEP && d.directorEOEP[idx] !== 0) items.push({label:'Director de Equipo de Orientación Educativa (EOEP)', monthly: eoepDir});
       if (d.adicionalESO[idx] !== 0) items.push({label:'Adicional Maestro ESO', monthly: si(flags.maestroESO) ? d.adicionalESO[idx] : 0});
       items.push({label: k===0 ? 'Complemento Personal Transitorio' : 'Sexenios', monthly: escal});
-      // Known annual-vs-display divergence: the annual formula's own gate is anios>=tramo (5/10) —
-      // kept in `monthly` so pagaExtraTotal derives correctly — but the source's separate "Nómina
-      // mensual" display mirror cell uses a STRICT inequality (anios>tramo), confirmed against
-      // fixture cases straddling anios=5 (case1: anios=5 excludes the item; case3: anios=8 includes
-      // it). Display-only; annual formula stays untouched.
-      const evalDisplay = !carrera ? 0 : (anios > rules.tramoBminAnios ? d.evalDocenteB[idx] : (anios > rules.tramoAminAnios ? d.evalDocenteA[idx] : 0));
-      items.push({label:'Evaluación Docente / Carrera Profesional', monthly: evalAmount, displayMonthly: evalDisplay});
+      items.push({label:'Evaluación Docente / Carrera Profesional', monthly: evalAmount});
     }
     return base;
   },
@@ -958,21 +949,8 @@ COMUNIDADES['Baleares (Islas)'] = {
     else if (anios>=6) cea = rules.ceaGe6;
     else cea = rules.ceaGe1;
     const island = flags.islaBaleares || 'Mallorca';
-    let residencia;
-    if (si(flags.islaNoCapitalina)) {
-      residencia = (island==='Mallorca') ? 0 : (rules.residencia[island] ? rules.residencia[island][grp] : 0);
-    } else {
-      residencia = (island==='Mallorca') ? rules.residencia['Mallorca'][grp] : 0;
-    }
-    // Source quirk (Nómina mensual!row30 for Baleares): the DISPLAY row's own lookup keys purely on
-    // the selected island (H10), not on the $C$10 "isla no capitalina" flag that gates the ANNUAL
-    // formula's residencia term above. Confirmed against fixture cases with C10="NO" + a non-Mallorca
-    // island (case3: Ibiza/A2, case8: Ibiza/A1): the annual total genuinely omits residencia there
-    // (validated as-is, `residencia` stays untouched), but the monthly payslip still shows the
-    // island's rate every month. `monthly` keeps the true (annual-matching) value; only
-    // `residenciaDisplay` (used for `displayMonthly`) reflects the real per-island rate unconditionally.
-    const residenciaDisplay = (island==='Mallorca') ? rules.residencia['Mallorca'][grp]
-      : (rules.residencia[island] ? rules.residencia[island][grp] : 0);
+    // La residencia depende solo de la isla elegida. El interruptor de isla no capitalina es de Canarias.
+    const residencia = rules.residencia[island] ? rules.residencia[island][grp] : 0;
     const s = d.sexenio;
     const k6 = trunc(anios/6);
     let sex12;
@@ -1031,7 +1009,7 @@ COMUNIDADES['Baleares (Islas)'] = {
       items.push({label:'Cargo directivo', monthly: cargoAmt});
       if (d.jefeDepartamento && d.jefeDepartamento[idx] !== 0) items.push({label:'Jefe de departamento / coordinación', monthly: jefeDept});
       if (d.directorEOEP && d.directorEOEP[idx] !== 0) items.push({label:'Director de Equipo de Orientación Educativa (EOEP)', monthly: eoepDir});
-      if (residencia !== 0 || residenciaDisplay !== 0) items.push({label:'Residencia', monthly: residencia, displayMonthly: residenciaDisplay});
+      if (residencia !== 0) items.push({label:'Residencia', monthly: residencia});
       if (d.adicionalESO[idx] !== 0) items.push({label:'Adicional Maestro ESO', monthly: si(flags.maestroESO) ? d.adicionalESO[idx] : 0});
       if (d.tutoria[idx] !== 0) items.push({label:'Tutoría', monthly: si(flags.tutor) ? d.tutoria[idx] : 0});
       items.push({label:'Sexenios', monthly: sex12});
@@ -1881,6 +1859,8 @@ COMUNIDADES['Valencia'] = makeStandard({
   // mismo importe para los cuatro cuerpos de la tabla (Catedráticos/Secundaria/PTFP/Maestros).
   directorEOEP: fill(556.35),
 }, {
+  // Sin "valor propio", resolveSalaryData() sustituye `destino` por el del Ministerio y se perdía el nivel 28.
+  overrides: { destino: arr9(592.11,729.14,729.14,729.14,729.14,729.14,729.14,873.38,1041.22) },
   finalTerms:(idx,anios,flags,d)=> d.productividad[idx]*2,
   // adicionalESOInExtra (2026-09-21, a petición del usuario, "revisa comunidad por comunidad"): la
   // ficha de ANPE C. Valenciana modela esto como una reasignación real del propio Complemento de
