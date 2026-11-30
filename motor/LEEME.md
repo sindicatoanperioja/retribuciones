@@ -5,6 +5,17 @@
 - El motor (cifras y cálculo) se escribe solo en `motor/engine.js`.
 - La pantalla se escribe en `index.html`, fuera del bloque marcado `motor:inicio` / `motor:fin`. Ese bloque se genera solo; lo que se edite dentro se pierde.
 
+## Cómo se escribe un concepto
+
+La nómina de cada comunidad es una lista: la función `conceptos()`. Cada concepto se escribe una sola vez, con lo que se cobra al mes y en cada paga extra:
+
+- `entera('Nombre', importe)` si va en las 14 pagas.
+- `soloMes('Nombre', importe)` si no va en la extra.
+- `soloExtra('Nombre', importe)` si solo va en la extra.
+- `linea('Nombre', mes, extra)` si el importe de la extra es distinto.
+
+El año, el mes y la paga extra se suman solos en `computeCommunity()`. La pantalla usa `lineasDelMes()` y `lineasDeLaExtra()` y no hace cuentas de nómina.
+
 ## Después de cualquier cambio
 
 ```

@@ -129,6 +129,31 @@ function sexenioStandard(anios, t, sinPersists){
   return t.sin;
 }
 
+// ============================================================================
+// UNA NÓMINA ES UNA LISTA DE CONCEPTOS. Cada comunidad define conceptos() y escribe cada uno UNA vez:
+// lo que se cobra en cada una de las 12 mensualidades (`monthly`) y en cada una de las 2 pagas extra
+// (`extra`). El mes, la paga extra y el año salen de sumar esa lista, en computeCommunity().
+//   linea(nombre, mes, extra)   importe distinto en el mes y en la extra
+//   entera(nombre, importe)     lo mismo en las 14 pagas
+//   soloMes(nombre, importe)    no va en la paga extra
+//   soloExtra(nombre, importe)  solo en la paga extra
+// ============================================================================
+function linea(label, mes, extra, extraLabel){
+  const l = { label, monthly: mes || 0, extra: extra || 0 };
+  if (extraLabel) l.extraLabel = extraLabel;
+  return l;
+}
+function entera(label, importe){ return linea(label, importe, importe); }
+function soloMes(label, importe){ return linea(label, importe, 0); }
+function soloExtra(label, importe){ return linea(label, 0, importe); }
+// El importe de la columna idx si la opción del perfil está activada; 0 si no, o si el concepto no existe.
+function importeSi(tabla, idx, opcion){ return (tabla && si(opcion)) ? (tabla[idx] || 0) : 0; }
+// Las dos vistas de una nómina que usa la pantalla.
+function lineasDelMes(items){ return (items || []).filter(l => Math.abs(l.monthly) >= 0.005); }
+function lineasDeLaExtra(items){
+  return (items || []).filter(l => Math.abs(l.extra) >= 0.005).map(l => ({ label: l.extraLabel || l.label, monthly: l.extra }));
+}
+
 function arr9(v0,v1,v2,v3,v4,v5,v6,v7,v8){ return [v0,v1,v2,v3,v4,v5,v6,v7,v8]; }
 function flat(F,rest){ return [F,rest,rest,rest,rest,rest,rest,rest,rest]; } // F literal, rest same
 function fill(v){ return [v,v,v,v,v,v,v,v,v]; }
@@ -480,83 +505,33 @@ COMUNIDADES['Canarias'] = {
     directorEOEP: arr9(107.45,107.45,107.45,107.45,107.45,107.45,107.45,107.45,0),
   },
   rules: {},
-  calc(idx, anios, flags, cargoAmt, d, rules, today, items){
-    const b = trunc(anios/3), k6 = trunc(anios/6);
-    const jefeDept = (d.jefeDepartamento && si(flags.jefeDepartamento)) ? d.jefeDepartamento[idx] : 0;
-    const eoepDir = (d.directorEOEP && si(flags.directorEOEP)) ? d.directorEOEP[idx] : 0;
-    const base = (d.sueldoBase[idx]+d.destino[idx]+d.especifico[idx])*12
-      + d.trienios[idx]*b*12
-      + (d.extraSueldoBase[idx]+d.destino[idx])*2
-      + d.extraEspecifico[idx]*2
-      + d.extraTrienio[idx]*b*2
-      + cargoAmt*14
-      + jefeDept*14
-      + eoepDir*14
-      + (si(flags.islaNoCapitalina)
-          ? d.residenciaNoCapitalina[idx]*12 + d.trieniosResidenciaNoCapitalina[idx]*b*12
-          : d.residenciaCapitalina[idx]*12)
-      + (si(flags.maestroESO) ? d.adicionalESO[idx]*12 : 0)
-      + sexenioStandard(anios, d.sexenio)*12
-      + (si(flags.tutor) ? d.tutoria[idx]*12 : 0)
-      + sexenioStandard(anios, {sin:d.sexenio.sin, ...d.sexenioExtra})*2
-      // Adicional Maestro ESO EN LA EXTRA (2026-09-21, revisado a petición del usuario, "comunidad por
-      // comunidad"): a diferencia de la mayoría, Canarias SÍ lo paga en la extra — pero, como el resto
-      // del específico, reducido al 78%, no íntegro. Confirmado cifra a cifra contra el PDF oficial del
-      // Gobierno de Canarias, tabla "Paga extra": la fila "Maestros ESO" muestra un específico de extra
-      // de 709,78€, frente a los 638,39€ de "Maestros" — la diferencia (71,39€) es exactamente
-      // adicionalESO(91,53€)×0,78 (91,53×0,78=71,39), no adicionalESO íntegro.
-      + (si(flags.maestroESO) ? 71.39*2 : 0)
-      + d.productividad[idx]*2;
-    if (items){
-      items.push({label:'Sueldo base', monthly: d.sueldoBase[idx]});
+  conceptos(idx, anios, flags, cargo, d){
+    const b = trunc(anios/3);
+    const jefe = importeSi(d.jefeDepartamento, idx, flags.jefeDepartamento);
+    const eoep = importeSi(d.directorEOEP, idx, flags.directorEOEP);
+    const noCapitalina = si(flags.islaNoCapitalina);
+    // En la extra el específico va reducido (extraEspecifico, ~78 %). El Adicional Maestro ESO también:
+    // el PDF oficial, tabla "Paga extra", da 709,78 € a Maestros ESO frente a 638,39 € a Maestros; la
+    // diferencia (71,39 €) es 91,53 x 0,78 y va dentro de la misma cifra de específico.
+    const esoExtra = si(flags.maestroESO) ? 71.39 : 0;
+    // Sexenios de la extra: escala reducida al 78 % (guía "Revisa tu nómina", febrero 2026).
+    return [
+      linea('Sueldo base', d.sueldoBase[idx], d.extraSueldoBase[idx]),
       // Los trienios ordinarios se cobran en todas las islas. El "Trienio I. Menor" de la tabla oficial es
       // un añadido de la indemnización por residencia y va en la línea de Residencia.
-      if (b>0) items.push({label:'Trienios', monthly: d.trienios[idx]*b});
-      items.push({label:'Complemento de destino', monthly: d.destino[idx]});
-      items.push({label:'Complemento específico (general o básico)', monthly: d.especifico[idx]});
-      items.push({label:'Cargo directivo', monthly: cargoAmt});
-      if (d.jefeDepartamento && d.jefeDepartamento[idx] !== 0) items.push({label:'Jefe de departamento / coordinación', monthly: jefeDept});
-      if (d.directorEOEP && d.directorEOEP[idx] !== 0) items.push({label:'Director de Equipo de Orientación Educativa (EOEP)', monthly: eoepDir});
-      items.push({label: si(flags.islaNoCapitalina) ? 'Residencia (isla no capitalina)' : 'Residencia (isla capitalina)',
-        monthly: si(flags.islaNoCapitalina) ? d.residenciaNoCapitalina[idx] + d.trieniosResidenciaNoCapitalina[idx]*b : d.residenciaCapitalina[idx]});
-      if (d.adicionalESO[idx] !== 0) items.push({label:'Adicional Maestro ESO', monthly: si(flags.maestroESO) ? d.adicionalESO[idx] : 0});
-      items.push({label:'Sexenios', monthly: sexenioStandard(anios, d.sexenio)});
-      if (d.tutoria[idx] !== 0) items.push({label:'Tutoría', monthly: si(flags.tutor) ? d.tutoria[idx] : 0});
-    }
-    return base;
-  },
-  // Itemized version of the real paga extra (2026-09-21, a petición del usuario), for the "Su
-  // nómina" payslip display: without this, the app's generic fallback (repeat every monthly concept
-  // at its ordinary rate) produced a large NEGATIVE "Ajuste" row, because it doesn't know Canarias
-  // pays a reduced específico in the extra (extraEspecifico, ~78% of the monthly específico) and
-  // does NOT repeat Residencia or Adicional Maestro ESO at all (neither has a ×2 term in calc()).
-  // "Sexenios" here also uses the REDUCED sexenioExtra ladder, not the full ordinary rate — corrected
-  // 2026-09-21 against the STEC-IC union guide "Revisa tu nómina" (stec.es/.../_214.pdf, actualización
-  // febrero 2026), whose "SEXENIOS €/Mes · *Extra S/T" table shows the extra payment at exactly 78%
-  // of the ordinary rate (e.g. 1er sexenio: 55,00€ ordinario → 42,90€ extra, = d.sexenioExtra.s1
-  // exactly). The previous version used the FULL rate here (with a `pagaExtraAdjust` topping up the
-  // derived total to match), based only on the original Excel's own "Nómina mensual" sheet — which
-  // this union source now shows was never actually verified and was wrong, same pattern as Murcia's
-  // 70%/60% paga-extra formula. Sums to exactly pagaExtraTotal, so no "Ajuste" row is needed.
-  pagaExtraItems(idx, anios, flags, d){
-    const b = trunc(anios/3);
-    const jefeDept = (d.jefeDepartamento && si(flags.jefeDepartamento)) ? d.jefeDepartamento[idx] : 0;
-    const eoepDir = (d.directorEOEP && si(flags.directorEOEP)) ? d.directorEOEP[idx] : 0;
-    // Adicional Maestro ESO reducido al 78% en la extra (ver nota en calc() arriba) — sumado al mismo
-    // específico reducido, no como línea aparte, porque en la fuente oficial también es una única
-    // cifra de específico ("709,78€"), no dos conceptos separados.
-    const esoExtra = si(flags.maestroESO) ? 71.39 : 0;
-    const items = [
-      {label:'Sueldo base', monthly: d.extraSueldoBase[idx]},
-      {label:'Trienios', monthly: d.extraTrienio[idx]*b},
-      {label:'Complemento de destino', monthly: d.destino[idx]},
-      {label:'Complemento específico (general o básico)', monthly: d.extraEspecifico[idx] + esoExtra},
-      {label:'Sexenios', monthly: sexenioStandard(anios, {sin:d.sexenio.sin, ...d.sexenioExtra})},
-      {label:'Productividad', monthly: d.productividad[idx]},
+      linea('Trienios', d.trienios[idx]*b, d.extraTrienio[idx]*b),
+      entera('Complemento de destino', d.destino[idx]),
+      linea('Complemento específico (general o básico)', d.especifico[idx], d.extraEspecifico[idx] + esoExtra),
+      entera('Cargo directivo', cargo),
+      entera('Jefe de departamento / coordinación', jefe),
+      entera('Director de Equipo de Orientación Educativa (EOEP)', eoep),
+      soloMes(noCapitalina ? 'Residencia (isla no capitalina)' : 'Residencia (isla capitalina)',
+        noCapitalina ? d.residenciaNoCapitalina[idx] + d.trieniosResidenciaNoCapitalina[idx]*b : d.residenciaCapitalina[idx]),
+      soloMes('Adicional Maestro ESO', importeSi(d.adicionalESO, idx, flags.maestroESO)),
+      linea('Sexenios', sexenioStandard(anios, d.sexenio), sexenioStandard(anios, {sin:d.sexenio.sin, ...d.sexenioExtra})),
+      soloMes('Tutoría', importeSi(d.tutoria, idx, flags.tutor)),
+      soloExtra('Productividad', d.productividad[idx]),
     ];
-    if (jefeDept !== 0) items.push({label:'Jefe de departamento / coordinación', monthly: jefeDept});
-    if (eoepDir !== 0) items.push({label:'Director de Equipo de Orientación Educativa (EOEP)', monthly: eoepDir});
-    return items;
   }
 };
 
@@ -585,83 +560,27 @@ COMUNIDADES['Andalucía'] = {
     directorEOEP: arr9(1060.62,1081.92,1081.92,1081.92,1081.92,1081.92,1081.92,0,0),
   },
   rules: {},
-  calc(idx, anios, flags, cargoAmt, d, rules, today, items){
+  conceptos(idx, anios, flags, cargo, d){
     const b = trunc(anios/3);
-    const s = d.sexenio;
-    const jefeDept = (d.jefeDepartamento && si(flags.jefeDepartamento)) ? d.jefeDepartamento[idx] : 0;
-    const eoepDir = (d.directorEOEP && si(flags.directorEOEP)) ? d.directorEOEP[idx] : 0;
-    // Corrected 2026-09-19, then RE-corrected 2026-09-19 at the user's request: the ORIGINAL Excel's
-    // tier-4 branch (Retribuciones!F80, "SUM(F63:F66)" under the $C$3/6>=4 case) drops the 1er
-    // sexenio (F62) — a genuine bug, verified by comparing to the tier-5 branch's "SUM(F62:F66)".
-    // The first fix mistakenly made tier 4 pay all 5 sexenios (matching tier 5); that's wrong too —
-    // until 30 años you cannot have the 5º sexenio. Tier 4 must pay exactly 4 (s1-s4), which is what
-    // the standard sexenioStandard() ladder (used by most comunidades) already does — so this now
-    // just delegates to it instead of duplicating the logic.
-    const escal = sexenioStandard(anios, s);
-    const base = (d.sueldoBase[idx]+d.destino[idx]+d.especifico[idx]+d.especificoAutonomico[idx])*12
-      + d.trienios[idx]*b*12
-      + (d.extraSueldoBase[idx]+d.destino[idx])*2
-      + (d.especifico[idx]+d.especificoAutonomico[idx])*2
-      + d.extraTrienio[idx]*b*2
-      + cargoAmt*14
-      + jefeDept*14
-      + eoepDir*14
-      + (si(flags.islaNoCapitalina) ? 0 : d.residenciaCapitalina[idx]*12)
-      // Corrected 2026-09-19 at the user's request: Andalucía's source formula gated adicionalESO/
-      // tutoria on $C$4="s" / $C$7="s" (a single-letter literal that never equals the real selector
-      // value "SI"/"NO"), so those complements never activated no matter what the user picked — a
-      // dead condition. Now live: gated on the actual flags, same as every other complement.
-      + (si(flags.maestroESO) ? d.adicionalESO[idx]*12 : 0)
-      // Adicional Maestro ESO EN LA EXTRA (2026-09-21, revisado a petición del usuario, "comunidad
-      // por comunidad"): a diferencia de la mayoría, en Andalucía esto SÍ se paga en la extra, porque
-      // no es un plus aparte — es un derecho reconocido (Decreto 196/2005, art. 1, y Acuerdo de
-      // Consejo de Gobierno de 10-09-1991) a cobrar el complemento de destino de NIVEL 24 (729,14€) en
-      // vez del nivel 21 propio (592,11€) mientras imparte 1er ciclo de ESO — confirmado además por
-      // sentencia del Tribunal Supremo (extendida a Educación de Adultos y aulas hospitalarias). Como
-      // el complemento de destino se paga siempre íntegro en la extra, esta diferencia (137,03€) va
-      // con él, igual que en Valencia.
-      + (si(flags.maestroESO) ? d.adicionalESO[idx]*2 : 0)
-      + (si(flags.tutor) ? d.tutoria[idx]*14 : 0)
-      + (b < 6 ? s.sin : 0)
-      + (si(flags.carreraGeneral) ? d.complementoMejora[idx]*12 : 0) + d.productividad[idx]*2
-      + escal*14;
-    if (items){
-      items.push({label:'Sueldo base', monthly: d.sueldoBase[idx]});
-      if (b>0) items.push({label:'Trienios', monthly: d.trienios[idx]*b});
-      items.push({label:'Complemento de destino', monthly: d.destino[idx]});
-      items.push({label:'Complemento específico (general o básico)', monthly: d.especifico[idx]});
-      if (d.especificoAutonomico[idx] !== 0) items.push({label:'Complemento específico autonómico', monthly: d.especificoAutonomico[idx]});
-      items.push({label:'Cargo directivo', monthly: cargoAmt});
-      if (d.jefeDepartamento && d.jefeDepartamento[idx] !== 0) items.push({label:'Jefe de departamento / coordinación', monthly: jefeDept});
-      if (d.directorEOEP && d.directorEOEP[idx] !== 0) items.push({label:'Director de Equipo de Orientación Educativa (EOEP)', monthly: eoepDir});
-      if (!si(flags.islaNoCapitalina) && d.residenciaCapitalina[idx] !== 0) items.push({label:'Residencia', monthly: d.residenciaCapitalina[idx]});
-      if (d.adicionalESO[idx] !== 0) items.push({label:'Adicional Maestro ESO', monthly: si(flags.maestroESO) ? d.adicionalESO[idx] : 0});
-      if (d.tutoria[idx] !== 0) items.push({label:'Tutoría', monthly: si(flags.tutor) ? d.tutoria[idx] : 0});
-      items.push({label:'Sexenios', monthly: escal});
-      if (d.complementoMejora[idx] !== 0) items.push({label:'Complemento de mejora', monthly: si(flags.carreraGeneral) ? d.complementoMejora[idx] : 0});
-    }
-    return base;
-  },
-  // Residencia, Tutoría y Complemento de mejora son ×12-only en la fórmula anual de arriba (sin
-  // término ×2) — no se cobran en la paga extra. Adicional Maestro ESO SÍ (ver nota en calc() arriba).
-  pagaExtraItems(idx, anios, flags, d){
-    const b = trunc(anios/3);
-    const escal = sexenioStandard(anios, d.sexenio);
-    const jefeDept = (d.jefeDepartamento && si(flags.jefeDepartamento)) ? d.jefeDepartamento[idx] : 0;
-    const eoepDir = (d.directorEOEP && si(flags.directorEOEP)) ? d.directorEOEP[idx] : 0;
-    const items = [
-      {label:'Sueldo base', monthly: d.extraSueldoBase[idx]},
-      {label:'Trienios', monthly: d.extraTrienio[idx]*b},
-      {label:'Complemento de destino', monthly: d.destino[idx]},
-      {label:'Complemento específico (general o básico)', monthly: d.especifico[idx]},
+    const eso = importeSi(d.adicionalESO, idx, flags.maestroESO);
+    return [
+      linea('Sueldo base', d.sueldoBase[idx], d.extraSueldoBase[idx]),
+      linea('Trienios', d.trienios[idx]*b, d.extraTrienio[idx]*b),
+      entera('Complemento de destino', d.destino[idx]),
+      entera('Complemento específico (general o básico)', d.especifico[idx]),
+      entera('Complemento específico autonómico', d.especificoAutonomico[idx]),
+      entera('Cargo directivo', cargo),
+      entera('Jefe de departamento / coordinación', importeSi(d.jefeDepartamento, idx, flags.jefeDepartamento)),
+      entera('Director de Equipo de Orientación Educativa (EOEP)', importeSi(d.directorEOEP, idx, flags.directorEOEP)),
+      soloMes('Residencia', si(flags.islaNoCapitalina) ? 0 : d.residenciaCapitalina[idx]),
+      // El Adicional Maestro ESO SÍ va en la extra: es el derecho al destino de nivel 24 en vez de 21
+      // (Decreto 196/2005, art. 1, y sentencia del Tribunal Supremo), y el destino se paga íntegro.
+      entera('Adicional Maestro ESO', eso),
+      entera('Tutoría', importeSi(d.tutoria, idx, flags.tutor)),
+      entera('Sexenios', sexenioStandard(anios, d.sexenio)),
+      soloMes('Complemento de mejora', importeSi(d.complementoMejora, idx, flags.carreraGeneral)),
+      soloExtra('Productividad', d.productividad[idx]),
     ];
-    if (d.especificoAutonomico[idx] !== 0) items.push({label:'Complemento específico autonómico', monthly: d.especificoAutonomico[idx]});
-    items.push({label:'Sexenios', monthly: escal});
-    if (jefeDept !== 0) items.push({label:'Jefe de departamento / coordinación', monthly: jefeDept});
-    if (eoepDir !== 0) items.push({label:'Director de Equipo de Orientación Educativa (EOEP)', monthly: eoepDir});
-    if (si(flags.maestroESO) && d.adicionalESO[idx] !== 0) items.push({label:'Adicional Maestro ESO', monthly: d.adicionalESO[idx]});
-    if (si(flags.tutor) && d.tutoria[idx] !== 0) items.push({label:'Tutoría', monthly: d.tutoria[idx]});
-    return items;
   }
 };
 
@@ -714,81 +633,27 @@ COMUNIDADES['Aragón'] = {
   // no solo el específico y los sexenios: antes el motor los pagaba íntegros (×14) y daba el de Inspector "sin reducción".
   cargoReducidoEnExtra: true,
   rules: { reduccionPagaExtra: 0.9 },
-  calc(idx, anios, flags, cargoAmt, d, rules, today, items){
+  conceptos(idx, anios, flags, cargo, d, rules){
     const b = trunc(anios/3);
-    const especificoExtra = d.especifico[idx]*rules.reduccionPagaExtra;
-    const jefeDept = (d.jefeDepartamento && si(flags.jefeDepartamento)) ? d.jefeDepartamento[idx] : 0;
-    const eoepDir = (d.directorEOEP && si(flags.directorEOEP)) ? d.directorEOEP[idx] : 0;
-    const cargoInspector = d.complementoCargoInspector[idx];
-    // Corregido 2026-09-19: la antigüedad sigue la escala estándar (sexenioStandard), sin ningún caso
-    // especial de "sin sexenio" por cuerpo — ese importe es 0€ para todos los cuerpos en Aragón.
-    const normal = sexenioStandard(anios, d.sexenio);
-    const extra = normal * rules.reduccionPagaExtra;
-    const base = (d.sueldoBase[idx]+d.destino[idx]+d.especifico[idx]+cargoInspector)*12
-      + d.trienios[idx]*b*12
-      + (d.extraSueldoBase[idx]+d.destino[idx])*2
-      + (especificoExtra+cargoInspector*rules.reduccionPagaExtra)*2
-      + d.extraTrienio[idx]*b*2
-      + cargoAmt*(12+2*rules.reduccionPagaExtra)
-      + jefeDept*(12+2*rules.reduccionPagaExtra)
-      + eoepDir*(12+2*rules.reduccionPagaExtra)
-      // Corrected 2026-09-19 at the user's request: Aragón's own formula gated adicionalESO/tutoría
-      // on a column-F "s" literal (never equals the real selector value "SI"/"NO") — dead code, now
-      // live like every other complement.
-      + (si(flags.maestroESO) ? d.adicionalESO[idx]*12 : 0)
-      + (si(flags.tutor) ? d.tutoria[idx]*12 : 0)
-      + (si(flags.carreraGeneral) ? d.complementoMejora[idx]*12 : 0) + d.productividad[idx]*2
-      + normal*12
-      + extra*2;
-    if (items){
-      items.push({label:'Sueldo base', monthly: d.sueldoBase[idx]});
-      if (b>0) items.push({label:'Trienios', monthly: d.trienios[idx]*b});
-      items.push({label:'Complemento de destino', monthly: d.destino[idx]});
-      items.push({label:'Complemento específico (general o básico)', monthly: d.especifico[idx]});
-      if (cargoInspector !== 0) items.push({label:'Complemento específico singular', monthly: cargoInspector});
-      // El desglose de la paga extra (con el específico reducido al 90%) ahora vive en
-      // pagaExtraItems() más abajo, no como item extraOnly aquí (evita duplicarlo).
-      items.push({label:'Cargo directivo', monthly: cargoAmt});
-      if (d.jefeDepartamento && d.jefeDepartamento[idx] !== 0) items.push({label:'Jefe de departamento / coordinación', monthly: jefeDept});
-      if (d.directorEOEP && d.directorEOEP[idx] !== 0) items.push({label:'Director de Equipo de Orientación Educativa (EOEP)', monthly: eoepDir});
-      if (d.adicionalESO[idx] !== 0) items.push({label:'Adicional Maestro ESO', monthly: si(flags.maestroESO) ? d.adicionalESO[idx] : 0});
-      items.push({label:'Sexenios', monthly: normal});
-      if (d.complementoMejora[idx] !== 0) items.push({label:'Complemento de mejora', monthly: si(flags.carreraGeneral) ? d.complementoMejora[idx] : 0});
-    }
-    return base;
-  },
-  // Corregido 2026-10-02 (auditoría de anomalías): el desglose de la paga extra mostraba los sexenios al
-  // 100% (herencia de un quirk del Excel original, compensado con un pagaExtraAdjust que además dejaba
-  // el total de la extra 2×10% del sexenio por encima de lo que suma la fórmula anual y exigía una fila
-  // "Ajuste"). El propio documento de ANPE Aragón dice que la paga adicional paga el sexenio al 90% (igual
-  // que el específico) y la fórmula anual ya lo hace así — ahora el desglose coincide y no hace falta Ajuste.
-  // Itemized version of the real paga extra (2026-09-21, a petición del usuario): without this, the
-  // app's generic fallback double-counted "Complemento específico" — once as a naive full-rate
-  // repeat of the ordinary item, AGAIN via the dedicated reduced-rate `especificoExtra` extraOnly
-  // item above — producing a large negative "Ajuste" (exactly -especifico[idx], confirmed
-  // numerically) to cancel out the spurious duplicate. Also silently over-counted "Adicional Maestro
-  // ESO" and "Complemento de mejora" when active, neither of which has a ×2 term in calc(). This
-  // lists only the real ×2-term concepts, so no "Ajuste" row is ever needed.
-  pagaExtraItems(idx, anios, flags, d, rules){
-    const b = trunc(anios/3);
-    const especificoExtra = d.especifico[idx]*rules.reduccionPagaExtra;
-    const cargoInspector = d.complementoCargoInspector[idx];
-    const jefeDept = (d.jefeDepartamento && si(flags.jefeDepartamento)) ? d.jefeDepartamento[idx] : 0;
-    const eoepDir = (d.directorEOEP && si(flags.directorEOEP)) ? d.directorEOEP[idx] : 0;
-    const normal = sexenioStandard(anios, d.sexenio);
-    const items = [
-      {label:'Sueldo base', monthly: d.extraSueldoBase[idx]},
-      {label:'Trienios', monthly: d.extraTrienio[idx]*b},
-      {label:'Complemento de destino', monthly: d.destino[idx]},
-      {label:'Complemento específico (general o básico, reducido al 90%)', monthly: especificoExtra},
-      {label:'Sexenios', monthly: normal * rules.reduccionPagaExtra},
-      {label:'Productividad', monthly: d.productividad[idx]},
-    ];
+    // En las extras, el específico, el singular, los sexenios y los cargos van al 90 %.
     const r90 = rules.reduccionPagaExtra;
-    if (cargoInspector !== 0) items.push({label:'Complemento específico singular', monthly: cargoInspector*r90});
-    if (jefeDept !== 0) items.push({label:'Jefe de departamento / coordinación', monthly: jefeDept*r90});
-    if (eoepDir !== 0) items.push({label:'Director de Equipo de Orientación Educativa (EOEP)', monthly: eoepDir*r90});
-    return items;
+    const reducida = (label, mes) => linea(label, mes, mes*r90);
+    return [
+      linea('Sueldo base', d.sueldoBase[idx], d.extraSueldoBase[idx]),
+      linea('Trienios', d.trienios[idx]*b, d.extraTrienio[idx]*b),
+      entera('Complemento de destino', d.destino[idx]),
+      linea('Complemento específico (general o básico)', d.especifico[idx], d.especifico[idx]*r90,
+        'Complemento específico (general o básico, reducido al 90%)'),
+      reducida('Complemento específico singular', d.complementoCargoInspector[idx]),
+      reducida('Cargo directivo', cargo),
+      reducida('Jefe de departamento / coordinación', importeSi(d.jefeDepartamento, idx, flags.jefeDepartamento)),
+      reducida('Director de Equipo de Orientación Educativa (EOEP)', importeSi(d.directorEOEP, idx, flags.directorEOEP)),
+      soloMes('Adicional Maestro ESO', importeSi(d.adicionalESO, idx, flags.maestroESO)),
+      reducida('Sexenios', sexenioStandard(anios, d.sexenio)),
+      soloMes('Tutoría', importeSi(d.tutoria, idx, flags.tutor)),
+      soloMes('Complemento de mejora', importeSi(d.complementoMejora, idx, flags.carreraGeneral)),
+      soloExtra('Productividad', d.productividad[idx]),
+    ];
   }
 };
 
@@ -817,70 +682,26 @@ COMUNIDADES['Asturias'] = {
     directorEOEP: arr9(276.48,276.48,276.48,276.48,276.48,276.48,276.48,276.48,0),
   },
   rules: { tramoAminAnios: 5, tramoBminAnios: 10 },
-  calc(idx, anios, flags, cargoAmt, d, rules, today, items){
+  conceptos(idx, anios, flags, cargo, d, rules){
     const b = trunc(anios/3);
-    const jefeDept = (d.jefeDepartamento && si(flags.jefeDepartamento)) ? d.jefeDepartamento[idx] : 0;
-    const eoepDir = (d.directorEOEP && si(flags.directorEOEP)) ? d.directorEOEP[idx] : 0;
-    const k = trunc(anios/6);
-    const escal = sexenioStandard(anios, d.sexenio);
-    // "Evaluación Docente / Carrera Profesional": gated por el interruptor "Carrera profesional"
-    // (como en el resto de comunidades) y, si está activo, por los años de antigüedad (tramo A a
-    // partir de 5 años, tramo B a partir de 10).
-    const carrera = si(flags.carreraGeneral);
-    const evalAmount = !carrera ? 0 : (anios >= rules.tramoBminAnios ? d.evalDocenteB[idx] : (anios >= rules.tramoAminAnios ? d.evalDocenteA[idx] : 0));
-    const base = (d.sueldoBase[idx]+d.destino[idx]+d.especifico[idx])*12
-      + d.trienios[idx]*b*12
-      + (d.extraSueldoBase[idx]+d.destino[idx]+d.especifico[idx])*2
-      + cargoAmt*14
-      + d.extraTrienio[idx]*b*2
-      + jefeDept*14
-      + eoepDir*14
-      + (si(flags.maestroESO) ? d.adicionalESO[idx]*12 : 0)
-      // Adicional Maestro ESO EN LA EXTRA (2026-09-21, revisado a petición del usuario, "comunidad
-      // por comunidad"): a diferencia de la mayoría, en Asturias esto SÍ se paga en la extra —
-      // fuentes confirman que el "Complemento Retributivo Nivelador" de Maestro/a 1er Ciclo ESO se
-      // integra en las pagas de junio/diciembre, catorce mensualidades iguales (12 ordinarias + 2
-      // extra), igual que el resto del complemento de destino/específico del que forma parte.
-      + (si(flags.maestroESO) ? d.adicionalESO[idx]*2 : 0)
-      + escal*14
-      + evalAmount*12;
-    if (items){
-      items.push({label:'Sueldo base', monthly: d.sueldoBase[idx]});
-      if (b>0) items.push({label:'Trienios', monthly: d.trienios[idx]*b});
-      items.push({label:'Complemento de destino', monthly: d.destino[idx]});
-      items.push({label:'Complemento específico (general o básico)', monthly: d.especifico[idx]});
-      items.push({label:'Cargo directivo', monthly: cargoAmt});
-      if (d.jefeDepartamento && d.jefeDepartamento[idx] !== 0) items.push({label:'Jefe de departamento / coordinación', monthly: jefeDept});
-      if (d.directorEOEP && d.directorEOEP[idx] !== 0) items.push({label:'Director de Equipo de Orientación Educativa (EOEP)', monthly: eoepDir});
-      if (d.adicionalESO[idx] !== 0) items.push({label:'Adicional Maestro ESO', monthly: si(flags.maestroESO) ? d.adicionalESO[idx] : 0});
-      items.push({label: k===0 ? 'Complemento Personal Transitorio' : 'Sexenios', monthly: escal});
-      items.push({label:'Evaluación Docente / Carrera Profesional', monthly: evalAmount});
-    }
-    return base;
-  },
-  // Evaluación Docente/Carrera Profesional es ×12-only en la fórmula anual de arriba (sin término
-  // ×2) — no se cobra en la paga extra. Confirmado 2026-09-22 (a petición del usuario, que dudaba de
-  // esto): ANPE Asturias (anpeasturias.es/retribuciones) describe la paga extraordinaria como "el 100%
-  // de todos los complementos específicos EXCEPTO el de productividad" — y este complemento aparece en
-  // esa misma fuente marcado "(3) Incentivo de la Ley de Evaluación", es decir, es precisamente el
-  // complemento de productividad/evaluación docente excluido. Adicional Maestro ESO SÍ (ver nota en calc() arriba).
-  pagaExtraItems(idx, anios, flags, d, rules){
-    const b = trunc(anios/3);
-    const k = trunc(anios/6);
-    const escal = sexenioStandard(anios, d.sexenio);
-    const jefeDept = (d.jefeDepartamento && si(flags.jefeDepartamento)) ? d.jefeDepartamento[idx] : 0;
-    const eoepDir = (d.directorEOEP && si(flags.directorEOEP)) ? d.directorEOEP[idx] : 0;
-    const items = [
-      {label:'Sueldo base', monthly: d.extraSueldoBase[idx]},
-      {label:'Trienios', monthly: d.extraTrienio[idx]*b},
-      {label:'Complemento de destino', monthly: d.destino[idx]},
-      {label:'Complemento específico (general o básico)', monthly: d.especifico[idx]},
-      {label: k===0 ? 'Complemento Personal Transitorio' : 'Sexenios', monthly: escal},
+    const evalDocente = !si(flags.carreraGeneral) ? 0
+      : anios >= rules.tramoBminAnios ? d.evalDocenteB[idx]
+      : anios >= rules.tramoAminAnios ? d.evalDocenteA[idx] : 0;
+    return [
+      linea('Sueldo base', d.sueldoBase[idx], d.extraSueldoBase[idx]),
+      linea('Trienios', d.trienios[idx]*b, d.extraTrienio[idx]*b),
+      entera('Complemento de destino', d.destino[idx]),
+      entera('Complemento específico (general o básico)', d.especifico[idx]),
+      entera('Cargo directivo', cargo),
+      entera('Jefe de departamento / coordinación', importeSi(d.jefeDepartamento, idx, flags.jefeDepartamento)),
+      entera('Director de Equipo de Orientación Educativa (EOEP)', importeSi(d.directorEOEP, idx, flags.directorEOEP)),
+      // Se cobra también en la extra: catorce mensualidades iguales.
+      entera('Adicional Maestro ESO', importeSi(d.adicionalESO, idx, flags.maestroESO)),
+      entera(trunc(anios/6) === 0 ? 'Complemento Personal Transitorio' : 'Sexenios', sexenioStandard(anios, d.sexenio)),
+      // No va en la extra: es el complemento de productividad (ANPE Asturias: la extra lleva el 100 % de
+      // los específicos "excepto el de productividad").
+      soloMes('Evaluación Docente / Carrera Profesional', evalDocente),
     ];
-    if (jefeDept !== 0) items.push({label:'Jefe de departamento / coordinación', monthly: jefeDept});
-    if (eoepDir !== 0) items.push({label:'Director de Equipo de Orientación Educativa (EOEP)', monthly: eoepDir});
-    if (si(flags.maestroESO) && d.adicionalESO[idx] !== 0) items.push({label:'Adicional Maestro ESO', monthly: d.adicionalESO[idx]});
-    return items;
   }
 };
 
@@ -936,132 +757,40 @@ COMUNIDADES['Baleares (Islas)'] = {
       Formentera: {A1:714.43, A2:703.68}
     }
   },
-  calc(idx, anios, flags, cargoAmt, d, rules, today, items){
+  conceptos(idx, anios, flags, cargo, d, rules){
     const b = trunc(anios/3);
-    const grp = groupOf(idx);
-    const carrera = String(flags.funcionario||'').trim().toLowerCase()==='carrera';
+    const funcionario = String(flags.funcionario||'').trim().toLowerCase()==='carrera';
     let cea;
-    if (!carrera || anios<1) cea = rules.ceaInterinoFlat; // la escala cuenta años como funcionario de carrera
+    if (!funcionario || anios<1) cea = rules.ceaInterinoFlat; // la escala cuenta años como funcionario de carrera
     else if (anios>=30) cea = rules.ceaGe30;
     else if (anios>=24) cea = rules.ceaGe24;
     else if (anios>=18) cea = rules.ceaGe18;
     else if (anios>=12) cea = rules.ceaGe12;
     else if (anios>=6) cea = rules.ceaGe6;
     else cea = rules.ceaGe1;
-    const island = flags.islaBaleares || 'Mallorca';
     // La residencia depende solo de la isla elegida. El interruptor de isla no capitalina es de Canarias.
-    const residencia = rules.residencia[island] ? rules.residencia[island][grp] : 0;
-    const s = d.sexenio;
-    const k6 = trunc(anios/6);
-    let sex12;
-    if (k6>0 && k6<2) sex12 = s.s1;
-    else if (k6>1 && k6<3) sex12 = s.s1+s.s2;
-    else if (k6>2 && k6<4) sex12 = s.s1+s.s2+s.s3;
-    else if (k6>3 && k6<5) sex12 = s.s1+s.s2+s.s3+s.s4;
-    else if (k6>4) sex12 = s.s1+s.s2+s.s3+s.s4+s.s5;
-    else sex12 = 0;
-    // (An Excel-compatibility fallback for 36+ años de servicio, rules.fallback1398, applied here
-    // before 2026-09-20 — removed at the user's request as undocumented; see the rules block above.)
-    let sex2 = 0;
-    if (k6>0 && k6<2) sex2 += s.s1;
-    else if (k6>1 && k6<3) sex2 += s.s1+s.s2;
-    else if (k6>2 && k6<4) sex2 += s.s1+s.s2+s.s3;
-    else if (k6>3 && k6<5) sex2 += s.s1+s.s2+s.s3+s.s4;
-    else if (k6>4) sex2 += s.s1+s.s2+s.s3+s.s4+s.s5;
-    // Carrera profesional (2026-09-19): gated by the "Carrera profesional" toggle like every other
-    // comunidad — off by default, and when on, uses this comunidad's own real logic (a threshold
-    // ladder by años de servicio), not a flat figure.
-    const carreraProfRaw = anios > rules.tramoUmbral2 ? d.carreraTramo2[idx]*12
-                        : anios > rules.tramoUmbral1 ? d.carreraTramo1[idx]*12 : 0;
-    const carreraProf = si(flags.carreraGeneral) ? carreraProfRaw : 0;
-    const jefeDept = (d.jefeDepartamento && si(flags.jefeDepartamento)) ? d.jefeDepartamento[idx] : 0;
-    const eoepDir = (d.directorEOEP && si(flags.directorEOEP)) ? d.directorEOEP[idx] : 0;
-    const cargoInspector = d.complementoCargoInspector[idx];
-    const base = (d.sueldoBase[idx]+d.destino[idx]+d.especifico[idx]+cargoInspector+cea)*12
-      + d.trienios[idx]*b*12
-      + (d.extraSueldoBase[idx]+d.destino[idx])*2
-      + (d.especifico[idx]+cargoInspector+cea)*2
-      + cargoAmt*14
-      + jefeDept*14
-      + eoepDir*14
-      + d.extraTrienio[idx]*b*2
-      + residencia*12
-      + (si(flags.maestroESO) ? d.adicionalESO[idx]*12 : 0)
-      // Adicional Maestro ESO EN LA EXTRA (2026-09-21, revisado a petición del usuario, "comunidad
-      // por comunidad"): el "1r cicle ESO" balear es la misma diferencia de complement de destinació
-      // nivell 21→24 que en Cataluña/Andalucía/Extremadura/Valencia (137,11€ ≈ 137,03€ nacional), y
-      // las fuentes confirman que la paga extraordinària se calcula como "sou base + triennis +
-      // complement de destinació" sin reducir — así que la diferencia se cobra también en la extra.
-      + (si(flags.maestroESO) ? d.adicionalESO[idx]*2 : 0)
-      + sex12*12
-      // Corrected 2026-09-19 at the user's request: Baleares gated Tutoría on $C$7="s" (never equals
-      // the real "SI"/"NO" selector value) — dead code, now live like every other complement.
-      + (si(flags.tutor) ? d.tutoria[idx]*14 : 0)
-      + sex2*2
-      + carreraProf;
-    if (items){
-      items.push({label:'Sueldo base', monthly: d.sueldoBase[idx]});
-      if (b>0) items.push({label:'Trienios', monthly: d.trienios[idx]*b});
-      items.push({label:'Complemento de destino', monthly: d.destino[idx]});
-      items.push({label:'Complemento específico (general o básico)', monthly: d.especifico[idx]});
-      if (cargoInspector !== 0) items.push({label:'Complemento específico singular', monthly: cargoInspector});
-      items.push({label:'Complemento específico autonómico (CEA)', monthly: cea});
-      items.push({label:'Cargo directivo', monthly: cargoAmt});
-      if (d.jefeDepartamento && d.jefeDepartamento[idx] !== 0) items.push({label:'Jefe de departamento / coordinación', monthly: jefeDept});
-      if (d.directorEOEP && d.directorEOEP[idx] !== 0) items.push({label:'Director de Equipo de Orientación Educativa (EOEP)', monthly: eoepDir});
-      if (residencia !== 0) items.push({label:'Residencia', monthly: residencia});
-      if (d.adicionalESO[idx] !== 0) items.push({label:'Adicional Maestro ESO', monthly: si(flags.maestroESO) ? d.adicionalESO[idx] : 0});
-      if (d.tutoria[idx] !== 0) items.push({label:'Tutoría', monthly: si(flags.tutor) ? d.tutoria[idx] : 0});
-      items.push({label:'Sexenios', monthly: sex12});
-      if (carreraProfRaw !== 0) items.push({label:'Carrera profesional', monthly: carreraProf/12});
-    }
-    return base;
-  },
-  // Residencia, Tutoría y Carrera profesional son ×12-only en la fórmula anual de arriba (sin
-  // término ×2) — no se cobran en la paga extra. Confirmado 2026-09-22 (a petición del usuario, que
-  // dudaba de esto para Carrera profesional): UGT-SP Balears (balears.ugt-sp.es, "Revisa la teva
-  // Nòmina i Retribucions") describe la paga extraordinària como exactamente 5 componentes — % sueldo
-  // base, % trienios, complemento específico general completo, complemento de destino completo y
-  // sexenios completos — sin Carrera professional entre ellos. Nota: existe un litigio sindical activo
-  // (STEI, sept. 2026, dbalears.cat) reclamando por vía judicial que SÍ se incluya — la Administración
-  // aún no lo aplica así, así que el modelo actual sigue reflejando la nómina real vigente; revisar si
-  // hay sentencia. Adicional Maestro ESO SÍ se cobra en la extra (ver nota en calc() arriba).
-  pagaExtraItems(idx, anios, flags, d, rules){
-    const b = trunc(anios/3);
-    const carrera = String(flags.funcionario||'').trim().toLowerCase()==='carrera';
-    let cea;
-    if (!carrera || anios<1) cea = rules.ceaInterinoFlat; // la escala cuenta años como funcionario de carrera
-    else if (anios>=30) cea = rules.ceaGe30;
-    else if (anios>=24) cea = rules.ceaGe24;
-    else if (anios>=18) cea = rules.ceaGe18;
-    else if (anios>=12) cea = rules.ceaGe12;
-    else if (anios>=6) cea = rules.ceaGe6;
-    else cea = rules.ceaGe1;
-    const s = d.sexenio;
-    const k6 = trunc(anios/6);
-    let sex2 = 0;
-    if (k6>0 && k6<2) sex2 = s.s1;
-    else if (k6>1 && k6<3) sex2 = s.s1+s.s2;
-    else if (k6>2 && k6<4) sex2 = s.s1+s.s2+s.s3;
-    else if (k6>3 && k6<5) sex2 = s.s1+s.s2+s.s3+s.s4;
-    else if (k6>4) sex2 = s.s1+s.s2+s.s3+s.s4+s.s5;
-    const jefeDept = (d.jefeDepartamento && si(flags.jefeDepartamento)) ? d.jefeDepartamento[idx] : 0;
-    const eoepDir = (d.directorEOEP && si(flags.directorEOEP)) ? d.directorEOEP[idx] : 0;
-    const cargoInspector = d.complementoCargoInspector[idx];
-    const items = [
-      {label:'Sueldo base', monthly: d.extraSueldoBase[idx]},
-      {label:'Trienios', monthly: d.extraTrienio[idx]*b},
-      {label:'Complemento de destino', monthly: d.destino[idx]},
-      {label:'Complemento específico (general o básico)', monthly: d.especifico[idx]},
+    const isla = rules.residencia[flags.islaBaleares || 'Mallorca'];
+    const carrera = !si(flags.carreraGeneral) ? 0
+      : anios > rules.tramoUmbral2 ? d.carreraTramo2[idx]
+      : anios > rules.tramoUmbral1 ? d.carreraTramo1[idx] : 0;
+    // Residencia y Carrera profesional no van en la extra (UGT-SP Balears enumera sus cinco componentes).
+    // Hay un litigio abierto sobre la carrera (STEI, septiembre 2026): revisar si hay sentencia.
+    return [
+      linea('Sueldo base', d.sueldoBase[idx], d.extraSueldoBase[idx]),
+      linea('Trienios', d.trienios[idx]*b, d.extraTrienio[idx]*b),
+      entera('Complemento de destino', d.destino[idx]),
+      entera('Complemento específico (general o básico)', d.especifico[idx]),
+      entera('Complemento específico singular', d.complementoCargoInspector[idx]),
+      entera('Complemento específico autonómico (CEA)', cea),
+      entera('Cargo directivo', cargo),
+      entera('Jefe de departamento / coordinación', importeSi(d.jefeDepartamento, idx, flags.jefeDepartamento)),
+      entera('Director de Equipo de Orientación Educativa (EOEP)', importeSi(d.directorEOEP, idx, flags.directorEOEP)),
+      soloMes('Residencia', isla ? isla[groupOf(idx)] : 0),
+      entera('Adicional Maestro ESO', importeSi(d.adicionalESO, idx, flags.maestroESO)),
+      entera('Tutoría', importeSi(d.tutoria, idx, flags.tutor)),
+      entera('Sexenios', sexenioStandard(anios, {sin:0, ...d.sexenio})),
+      soloMes('Carrera profesional', carrera),
     ];
-    if (cargoInspector !== 0) items.push({label:'Complemento específico singular', monthly: cargoInspector});
-    items.push({label:'Complemento específico autonómico (CEA)', monthly: cea});
-    if (jefeDept !== 0) items.push({label:'Jefe de departamento / coordinación', monthly: jefeDept});
-    if (eoepDir !== 0) items.push({label:'Director de Equipo de Orientación Educativa (EOEP)', monthly: eoepDir});
-    items.push({label:'Sexenios', monthly: sex2});
-    if (si(flags.maestroESO) && d.adicionalESO[idx] !== 0) items.push({label:'Adicional Maestro ESO', monthly: d.adicionalESO[idx]});
-    if (si(flags.tutor) && d.tutoria[idx] !== 0) items.push({label:'Tutoría', monthly: d.tutoria[idx]});
-    return items;
   }
 };
 
@@ -1073,153 +802,32 @@ function makeStandard(sd, opts){
     overrides: opts.overrides||{},
     salaryData: sd,
     rules: opts.rules||{},
-    calc(idx, anios, flags, cargoAmt, d, rules, today, items){
-      const b = trunc(anios/3);
-      // opts.s5ExcludeIdx: idx values whose "5º Sexenio" cell is NOT chained (blank/0) in the
-      // source — e.g. Cantabria's row210 only chains F:M, column N (510-Inspección) stays blank.
-      const sexTable = (opts.s5ExcludeIdx && opts.s5ExcludeIdx.includes(idx))
-        ? { ...d.sexenio, s5: 0 } : d.sexenio;
-      // opts.sexenioSinPersists (2026-09-22, País Vasco): see the comment on sexenioStandard's
-      // sinPersists parameter — País Vasco's "sin sexenio" cell holds a real, unconditional
-      // capitalización that keeps being paid once real tramos accrue, not a placeholder.
-      const sexAnual = sexenioStandard(anios, sexTable, opts.sexenioSinPersists);
-      // opts.tutoriaInExtra (2026-09-21, Extremadura): most comunidades' Tutoría is ×12-only, but
-      // Extremadura's own official table ("Retribuciones del Personal Docente 2026", Dirección General
-      // Personal Docente) lists an explicit "Mensual" / "P.A.C.E." (paga adicional de carácter
-      // extraordinario) column pair for every concept, Tutoría included, and the two are equal
-      // (49,66€ / 49,66€) — confirmed paid at full rate in the paga extra there, unlike the default.
-      const tutorOn = opts.tutorAlwaysOn ? true : si(flags.tutor);
-      const tutorTerm = tutorOn ? d.tutoria[idx]*12 : 0;
-      const tutorExtra = (opts.tutoriaInExtra && tutorOn) ? d.tutoria[idx]*2 : 0;
-      // adicionalESO is ×12-only (never in the paga extra) by default — confirmed explicitly for La
-      // Rioja ("12 mensualidades" per the user, reading directly from its own source) and matching the
-      // Aragón -768.35€ Ajuste fix from 2026-09-21 (undercounted ×11 instead of ×12 before that fix).
-      // opts.adicionalESOInExtra (2026-09-21) flips this for comunidades whose own source shows it IS
-      // paid in the extra: Extremadura's table (see tutorOn above) shows 137,03€ Mensual = 137,03€
-      // P.A.C.E. for "Maestros en 1er ciclo E.S.O. (COMPL. RETRIBUTIVO NIVELADOR)"; Valencia's own ANPE
-      // "Calcula tu nómina" card models this as a genuine reassignment of Complemento de destino (a
-      // "Maestros ESO" row with destino=729,14€, not a separate additive line), and its own paga-extra
-      // formula ("Sueldo base + Complemento de destino + Complemento específico + Trienios") includes
-      // destino unreduced — so the higher destino carries into the extra there too.
-      const adicOn = si(flags.maestroESO);
-      const adic = adicOn ? d.adicionalESO[idx]*12 : 0;
-      const adicExtra = (opts.adicionalESOInExtra && adicOn) ? d.adicionalESO[idx]*2 : 0;
-      const cea = d.especificoAutonomico ? d.especificoAutonomico[idx] : 0;
-      // Complemento de cargo de Inspector (2026-09-20): several comunidades' documents pay Inspección
-      // a distinct "cargo" rate on top of whatever concept (específico/autonómico) it shares with
-      // every other cuerpo — previously lumped into that shared field for Inspección's row alone,
-      // now split into its own field/item so each concept is what its label says.
-      const cargoInspector = d.complementoCargoInspector ? d.complementoCargoInspector[idx] : 0;
-      // Jefe de departamento / coordinación (2026-09-19): a flat stipend, independent of the regular
-      // cargo directivo (Dirección/Jefatura de Estudios/Secretaría) selector — a teacher can hold
-      // both roles. Paid across all 14 pagas like cargo directivo, per the community sources that
-      // document it (Asturias/Cantabria/Galicia). 0€ for communities without a known figure yet.
-      const jefeDept = (d.jefeDepartamento && si(flags.jefeDepartamento)) ? d.jefeDepartamento[idx]*14 : 0;
-      // Director de Equipo de Orientación Educativa y Psicopedagógica (EOEP) (2026-10-01, a petición
-      // del usuario): mismo patrón que Jefe de departamento — un complemento singular, pagado en las 14
-      // pagas, mutuamente excluyente con cargo directivo/Inspector/jefe de dpto (ver resolveSingulares).
-      const eoepDir = (d.directorEOEP && si(flags.directorEOEP)) ? d.directorEOEP[idx]*14 : 0;
-      // "Carrera profesional" toggle (2026-09-19, corrected): gates the pre-existing "complemento de
-      // mejora" field — not a separate new concept. Off by default; when on, pays whatever value that
-      // comunidad already has stored there (0€ for most, a real figure for a few, e.g. Castilla y León).
-      // opts.complementoMejoraAlwaysOn (2026-09-20, Castilla y León): this field is actually an
-      // unconditional "Consolidación punto 4º" there, per the document's own mensualidades table — it
-      // has nothing to do with carrera profesional, so it's paid every month regardless of the toggle.
-      const mejoraOn = opts.complementoMejoraAlwaysOn ? true : si(flags.carreraGeneral);
-      const mejoraLabel = opts.complementoMejoraLabel || 'Complemento de mejora';
-      const carreraMejora = (d.complementoMejora && mejoraOn) ? d.complementoMejora[idx]*12 : 0;
-      // "Residencia Vall d'Aran" (Cataluña, 2026-09-20): a geographic complement like other comunidades'
-      // island residencia, paid only when the profile explicitly works in that comarca — its own flag
-      // (flags.vallAran), not the Canarias/Baleares islaNoCapitalina one, since it's a different concept.
-      const vallAran = (d.residenciaVallAran && si(flags.vallAran)) ? d.residenciaVallAran[idx] : 0;
-      let base = (d.sueldoBase[idx]+d.destino[idx]+d.especifico[idx]+cargoInspector+cea)*12
-        + d.trienios[idx]*b*12
-        + (d.extraSueldoBase[idx]+d.destino[idx])*2
-        + (d.especifico[idx]+cargoInspector+cea)*2
-        + cargoAmt*14
-        + d.extraTrienio[idx]*b*2
-        + adic
-        + adicExtra
-        + sexAnual*12
-        + tutorTerm
-        + tutorExtra
-        + sexAnual*2
-        + jefeDept
-        + eoepDir
-        + carreraMejora
-        + ((opts.complementoMejoraInExtra && mejoraOn && d.complementoMejora) ? d.complementoMejora[idx]*2 : 0)
-        + vallAran*12;
-      if (opts.finalTerms) base += opts.finalTerms(idx, anios, flags, d);
-      if (items){
-        items.push({label:'Sueldo base', monthly: d.sueldoBase[idx]});
-        if (b>0) items.push({label:'Trienios', monthly: d.trienios[idx]*b});
-        items.push({label:'Complemento de destino', monthly: d.destino[idx]});
-        items.push({label:'Complemento específico (general o básico)', monthly: d.especifico[idx]});
-        if (cargoInspector !== 0) items.push({label:'Complemento específico singular', monthly: cargoInspector});
-        if (cea !== 0) items.push({label:'Complemento específico autonómico', monthly: cea});
-        items.push({label:'Cargo directivo', monthly: cargoAmt});
-        if (d.adicionalESO && d.adicionalESO[idx] !== 0) items.push({label:'Adicional Maestro ESO',
-          monthly: si(flags.maestroESO) ? d.adicionalESO[idx] : 0});
-        items.push({label:'Sexenios', monthly: sexAnual});
-        if (d.tutoria && d.tutoria[idx] !== 0) items.push({label:'Tutoría',
-          monthly: opts.tutorAlwaysOn ? d.tutoria[idx] : (si(flags.tutor) ? d.tutoria[idx] : 0)});
-        if (d.complementoMejora && d.complementoMejora[idx] !== 0) items.push({label:mejoraLabel, monthly: mejoraOn ? d.complementoMejora[idx] : 0});
-        if (d.carreraProfesional && d.carreraProfesional[idx] !== 0) items.push({label:'Carrera profesional', monthly: d.carreraProfesional[idx]});
-        if (d.jefeDepartamento && d.jefeDepartamento[idx] !== 0) items.push({label:'Jefe de departamento / coordinación',
-          monthly: si(flags.jefeDepartamento) ? d.jefeDepartamento[idx] : 0});
-        if (d.directorEOEP && d.directorEOEP[idx] !== 0) items.push({label:'Director de Equipo de Orientación Educativa (EOEP)',
-          monthly: si(flags.directorEOEP) ? d.directorEOEP[idx] : 0});
-        if (d.residenciaVallAran && d.residenciaVallAran[idx] !== 0) items.push({label:'Residencia (Vall d\'Aran)',
-          monthly: si(flags.vallAran) ? d.residenciaVallAran[idx] : 0});
-      }
-      return base;
-    },
-    // Itemized version of the real paga extra (2026-09-21, a petición del usuario): Complemento de
-    // mejora ("Carrera Profesional/Productividad" o "Consolidación punto 4º") y Residencia Vall d'Aran
-    // son siempre ×12-only en la fórmula anual de arriba — SIN término ×2 — así que nunca se cobran en
-    // la paga extra. Tutoría y Adicional Maestro ESO son ×12-only POR DEFECTO (confirmado
-    // explícitamente para La Rioja, "12 mensualidades" según su propia fuente) salvo que
-    // opts.tutoriaInExtra/opts.adicionalESOInExtra digan lo contrario para esta comunidad en concreto
-    // (ver calc() arriba). El mecanismo genérico de la app los repetía igualmente cuando estaban
-    // activos, exigiendo un "Ajuste" negativo para cancelar el sobrante (confirmado en Cataluña:
-    // -104,83€ = residenciaVallAran[idx] exacto). Todo lo demás (sueldo/trienio a su tasa propia,
-    // destino, específico+singular+autonómico, sexenios, jefe de departamento) sí se paga a la misma
-    // tasa que el mes ordinario.
-    pagaExtraItems(idx, anios, flags, d){
+    conceptos(idx, anios, flags, cargo, d){
       const b = trunc(anios/3);
       const sexTable = (opts.s5ExcludeIdx && opts.s5ExcludeIdx.includes(idx))
         ? { ...d.sexenio, s5: 0 } : d.sexenio;
-      const sexAnual = sexenioStandard(anios, sexTable, opts.sexenioSinPersists);
-      const cea = d.especificoAutonomico ? d.especificoAutonomico[idx] : 0;
-      const cargoInspector = d.complementoCargoInspector ? d.complementoCargoInspector[idx] : 0;
-      const jefeDept = (d.jefeDepartamento && si(flags.jefeDepartamento)) ? d.jefeDepartamento[idx] : 0;
-      const items = [
-        {label:'Sueldo base', monthly: d.extraSueldoBase[idx]},
-        {label:'Trienios', monthly: d.extraTrienio[idx]*b},
-        {label:'Complemento de destino', monthly: d.destino[idx]},
-        {label:'Complemento específico (general o básico)', monthly: d.especifico[idx]},
+      const tutoria = d.tutoria && (opts.tutorAlwaysOn || si(flags.tutor)) ? d.tutoria[idx] : 0;
+      const mejora = d.complementoMejora && (opts.complementoMejoraAlwaysOn || si(flags.carreraGeneral)) ? d.complementoMejora[idx] : 0;
+      const eso = importeSi(d.adicionalESO, idx, flags.maestroESO);
+      // Cada comunidad decide con sus opciones qué conceptos entran en las dos pagas extra.
+      const segun = (enExtra, label, mes) => enExtra ? entera(label, mes) : soloMes(label, mes);
+      return [
+        linea('Sueldo base', d.sueldoBase[idx], d.extraSueldoBase[idx]),
+        linea('Trienios', d.trienios[idx]*b, d.extraTrienio[idx]*b),
+        entera('Complemento de destino', d.destino[idx]),
+        entera('Complemento específico (general o básico)', d.especifico[idx]),
+        entera('Complemento específico singular', d.complementoCargoInspector ? d.complementoCargoInspector[idx] : 0),
+        entera('Complemento específico autonómico', d.especificoAutonomico ? d.especificoAutonomico[idx] : 0),
+        entera('Cargo directivo', cargo),
+        segun(opts.adicionalESOInExtra, 'Adicional Maestro ESO', eso),
+        entera('Sexenios', sexenioStandard(anios, sexTable, opts.sexenioSinPersists)),
+        segun(opts.tutoriaInExtra, 'Tutoría', tutoria),
+        segun(opts.complementoMejoraInExtra, opts.complementoMejoraLabel || 'Complemento de mejora', mejora),
+        entera('Jefe de departamento / coordinación', importeSi(d.jefeDepartamento, idx, flags.jefeDepartamento)),
+        entera('Director de Equipo de Orientación Educativa (EOEP)', importeSi(d.directorEOEP, idx, flags.directorEOEP)),
+        soloMes('Residencia (Vall d\'Aran)', importeSi(d.residenciaVallAran, idx, flags.vallAran)),
+        soloExtra('Productividad', d.productividad ? d.productividad[idx] : 0),
       ];
-      if (cargoInspector !== 0) items.push({label:'Complemento específico singular', monthly: cargoInspector});
-      if (cea !== 0) items.push({label:'Complemento específico autonómico', monthly: cea});
-      items.push({label:'Sexenios', monthly: sexAnual});
-      if (jefeDept !== 0) items.push({label:'Jefe de departamento / coordinación', monthly: jefeDept});
-      const eoepDir = (d.directorEOEP && si(flags.directorEOEP)) ? d.directorEOEP[idx] : 0;
-      if (eoepDir !== 0) items.push({label:'Director de Equipo de Orientación Educativa (EOEP)', monthly: eoepDir});
-      const mejoraOnExtra = opts.complementoMejoraAlwaysOn ? true : si(flags.carreraGeneral);
-      if (opts.complementoMejoraInExtra && mejoraOnExtra && d.complementoMejora && d.complementoMejora[idx] !== 0){
-        items.push({label: opts.complementoMejoraLabel || 'Complemento de mejora', monthly: d.complementoMejora[idx]});
-      }
-      // opts.adicionalESOInExtra / opts.tutoriaInExtra (2026-09-21): see the matching comments in
-      // calc() above — only true for comunidades whose own source confirms it (Extremadura both,
-      // Valencia adicionalESO only).
-      if (opts.adicionalESOInExtra && si(flags.maestroESO) && d.adicionalESO && d.adicionalESO[idx] !== 0){
-        items.push({label:'Adicional Maestro ESO', monthly: d.adicionalESO[idx]});
-      }
-      const tutorOn = opts.tutorAlwaysOn ? true : si(flags.tutor);
-      if (opts.tutoriaInExtra && tutorOn && d.tutoria && d.tutoria[idx] !== 0){
-        items.push({label:'Tutoría', monthly: d.tutoria[idx]});
-      }
-      return items;
     }
   };
 }
@@ -1271,7 +879,6 @@ COMUNIDADES['Cantabria'] = makeStandard({
   // petición del usuario — mismo criterio ya usado para Jefatura de Departamento en Madrid.
   directorEOEP: fill(216.17),
 }, { overrides: { destino: arr9(623.22,767.49,767.49,767.49,767.49,767.49,767.49,919.32,919.32) },
-  finalTerms:(idx,anios,flags,d)=> d.productividad[idx]*2,
   // adicionalESOInExtra (2026-09-21, a petición del usuario, "revisa comunidad por comunidad"):
   // fuentes confirman que en Cantabria los maestros en 1er ciclo de ESO cobran el complemento de
   // destino de nivel 24 (767,49€ propio de Cantabria) en vez del nivel 21 (623,22€) — la diferencia,
@@ -1316,7 +923,7 @@ COMUNIDADES['Castilla La Mancha'] = makeStandard({
   // (17,65€ de 0-50km hasta 176,59€ de 451km en adelante), no por un importe fijo. Se usa aquí el
   // tramo intermedio "de 151 a 200 km" (70,64€) como valor representativo — no está modelado el
   // escalado real por kilometraje, ver nota en Datos CCAA.
-}, { finalTerms:(idx,anios,flags,d)=> d.productividad[idx]*2,
+}, { 
   // adicionalESOInExtra (2026-09-21, a petición del usuario, "revisa comunidad por comunidad"):
   // guías sindicales (FeSP-UGT CLM) confirman que "el complemento específico... se incluye en las
   // pagas extraordinarias de junio y diciembre, a diferencia de otros funcionarios" — este "Maestro/a
@@ -1396,101 +1003,34 @@ COMUNIDADES['Castilla y León'] = {
     carreraTramoC4: arr9(520.41,520.41,520.41,684.73,684.73,684.73,684.73,684.73,684.73),
   },
   rules: { carreraTramoUmbral1: 5, carreraTramoUmbral2: 10, carreraTramoUmbral3: 16, carreraTramoUmbral4: 23 },
-  calc(idx, anios, flags, cargoAmt, d, rules, today, items){
+  conceptos(idx, anios, flags, cargo, d, rules){
     const b = trunc(anios/3);
-    const sexAnual = sexenioStandard(anios, d.sexenio);
-    const cea = d.especificoAutonomico[idx];
-    const cargoInspector = d.complementoCargoInspector[idx];
-    const jefeDept = (d.jefeDepartamento && si(flags.jefeDepartamento)) ? d.jefeDepartamento[idx]*14 : 0;
-    const eoepDir = (d.directorEOEP && si(flags.directorEOEP)) ? d.directorEOEP[idx]*14 : 0;
-    const carreraMejora = d.complementoMejora[idx]*12; // "Consolidación punto 4º", always on
-    const carreraOn = si(flags.carreraGeneral);
-    let carreraTotal = 0;
-    if (carreraOn){
-      if (anios >= rules.carreraTramoUmbral4) carreraTotal = d.carreraTramoC4[idx];
-      else if (anios >= rules.carreraTramoUmbral3) carreraTotal = d.carreraTramoC3[idx];
-      else if (anios >= rules.carreraTramoUmbral2) carreraTotal = d.carreraTramoC2[idx];
-      else if (anios >= rules.carreraTramoUmbral1) carreraTotal = d.carreraTramoC1[idx];
+    const sexenios = sexenioStandard(anios, d.sexenio);
+    let tramo = 0;
+    if (si(flags.carreraGeneral)){
+      if (anios >= rules.carreraTramoUmbral4) tramo = d.carreraTramoC4[idx];
+      else if (anios >= rules.carreraTramoUmbral3) tramo = d.carreraTramoC3[idx];
+      else if (anios >= rules.carreraTramoUmbral2) tramo = d.carreraTramoC2[idx];
+      else if (anios >= rules.carreraTramoUmbral1) tramo = d.carreraTramoC1[idx];
     }
-    // Elegir sexenios o carrera profesional (no ambos) — la que sea más alta se cobra, la otra queda a 0.
-    const useCarrera = carreraOn && carreraTotal > sexAnual;
-    const sexPagado = useCarrera ? 0 : sexAnual;
-    const carreraPagado = useCarrera ? carreraTotal : 0;
-    const base = (d.sueldoBase[idx]+d.destino[idx]+d.especifico[idx]+cargoInspector+cea)*12
-      + d.trienios[idx]*b*12
-      + (d.extraSueldoBase[idx]+d.destino[idx])*2
-      + (d.especifico[idx]+cargoInspector+cea)*2
-      + cargoAmt*14
-      + d.extraTrienio[idx]*b*2
-      + (si(flags.maestroESO) ? d.adicionalESO[idx]*12 : 0)
-      // Adicional Maestro ESO EN LA EXTRA (2026-09-21, revisado a petición del usuario, "comunidad por
-      // comunidad"): fuentes (UGT/BOCyL) confirman explícitamente que este "componente compensatorio
-      // del específico" para Maestros de 1º/2º de ESO "también se incluye en cada paga extraordinaria".
-      + (si(flags.maestroESO) ? d.adicionalESO[idx]*2 : 0)
-      + sexPagado*12
-      + (si(flags.tutor) ? d.tutoria[idx]*14 : 0)
-      + sexPagado*2
-      + jefeDept
-      + eoepDir
-      + carreraMejora
-      + carreraPagado*12
-      + carreraPagado*2
-      + d.productividad[idx]*2;
-    if (items){
-      items.push({label:'Sueldo base', monthly: d.sueldoBase[idx]});
-      if (b>0) items.push({label:'Trienios', monthly: d.trienios[idx]*b});
-      items.push({label:'Complemento de destino', monthly: d.destino[idx]});
-      items.push({label:'Complemento específico (general o básico)', monthly: d.especifico[idx]});
-      if (cargoInspector !== 0) items.push({label:'Complemento específico singular', monthly: cargoInspector});
-      if (cea !== 0) items.push({label:'Complemento específico autonómico', monthly: cea});
-      items.push({label:'Cargo directivo', monthly: cargoAmt});
-      if (d.adicionalESO[idx] !== 0) items.push({label:'Adicional Maestro ESO', monthly: si(flags.maestroESO) ? d.adicionalESO[idx] : 0});
-      if (useCarrera) items.push({label:'Carrera profesional', monthly: carreraPagado});
-      else items.push({label:'Sexenios', monthly: sexPagado});
-      if (d.tutoria[idx] !== 0) items.push({label:'Tutoría', monthly: si(flags.tutor) ? d.tutoria[idx] : 0});
-      if (d.complementoMejora[idx] !== 0) items.push({label:'Consolidación punto 4º', monthly: d.complementoMejora[idx]});
-      if (d.jefeDepartamento[idx] !== 0) items.push({label:'Jefe de departamento / coordinación', monthly: si(flags.jefeDepartamento) ? d.jefeDepartamento[idx] : 0});
-      if (d.directorEOEP && d.directorEOEP[idx] !== 0) items.push({label:'Director de Equipo de Orientación Educativa (EOEP)', monthly: si(flags.directorEOEP) ? d.directorEOEP[idx] : 0});
-    }
-    return base;
-  },
-  // Itemized version of the real paga extra (2026-09-21, a petición del usuario): "Consolidación
-  // punto 4º" (complementoMejora) and "Adicional Maestro ESO" are both ×12-only in la fórmula anual
-  // (sin término ×2) — el mecanismo genérico de la app los repetía igualmente en la extra, exigiendo
-  // un "Ajuste" negativo (-complementoMejora[idx], confirmado numéricamente) para cancelar el sobrante.
-  // Todo lo demás (sueldo/trienio a su tasa propia, destino, específico+singular+autonómico,
-  // sexenios/carrera profesional, jefe de departamento) sí se paga a la misma tasa que el mes
-  // ordinario, así que se repite tal cual.
-  pagaExtraItems(idx, anios, flags, d, rules){
-    const b = trunc(anios/3);
-    const sexAnual = sexenioStandard(anios, d.sexenio);
-    const cea = d.especificoAutonomico[idx];
-    const cargoInspector = d.complementoCargoInspector[idx];
-    const jefeDept = (d.jefeDepartamento && si(flags.jefeDepartamento)) ? d.jefeDepartamento[idx] : 0;
-    const eoepDir = (d.directorEOEP && si(flags.directorEOEP)) ? d.directorEOEP[idx] : 0;
-    const carreraOn = si(flags.carreraGeneral);
-    let carreraTotal = 0;
-    if (carreraOn){
-      if (anios >= rules.carreraTramoUmbral4) carreraTotal = d.carreraTramoC4[idx];
-      else if (anios >= rules.carreraTramoUmbral3) carreraTotal = d.carreraTramoC3[idx];
-      else if (anios >= rules.carreraTramoUmbral2) carreraTotal = d.carreraTramoC2[idx];
-      else if (anios >= rules.carreraTramoUmbral1) carreraTotal = d.carreraTramoC1[idx];
-    }
-    const useCarrera = carreraOn && carreraTotal > sexAnual;
-    const items = [
-      {label:'Sueldo base', monthly: d.extraSueldoBase[idx]},
-      {label:'Trienios', monthly: d.extraTrienio[idx]*b},
-      {label:'Complemento de destino', monthly: d.destino[idx]},
-      {label:'Complemento específico (general o básico)', monthly: d.especifico[idx]},
+    // Carrera profesional y sexenios no se suman: se cobra la mayor de las dos.
+    const conCarrera = tramo > sexenios;
+    return [
+      linea('Sueldo base', d.sueldoBase[idx], d.extraSueldoBase[idx]),
+      linea('Trienios', d.trienios[idx]*b, d.extraTrienio[idx]*b),
+      entera('Complemento de destino', d.destino[idx]),
+      entera('Complemento específico (general o básico)', d.especifico[idx]),
+      entera('Complemento específico singular', d.complementoCargoInspector[idx]),
+      entera('Complemento específico autonómico', d.especificoAutonomico[idx]),
+      entera('Cargo directivo', cargo),
+      entera('Adicional Maestro ESO', importeSi(d.adicionalESO, idx, flags.maestroESO)),
+      entera(conCarrera ? 'Carrera profesional' : 'Sexenios', conCarrera ? tramo : sexenios),
+      entera('Tutoría', importeSi(d.tutoria, idx, flags.tutor)),
+      soloMes('Consolidación punto 4º', d.complementoMejora[idx]), // siempre activa
+      entera('Jefe de departamento / coordinación', importeSi(d.jefeDepartamento, idx, flags.jefeDepartamento)),
+      entera('Director de Equipo de Orientación Educativa (EOEP)', importeSi(d.directorEOEP, idx, flags.directorEOEP)),
+      soloExtra('Productividad', d.productividad[idx]),
     ];
-    if (cargoInspector !== 0) items.push({label:'Complemento específico singular', monthly: cargoInspector});
-    if (cea !== 0) items.push({label:'Complemento específico autonómico', monthly: cea});
-    items.push(useCarrera ? {label:'Carrera profesional', monthly: carreraTotal} : {label:'Sexenios', monthly: sexAnual});
-    if (jefeDept !== 0) items.push({label:'Jefe de departamento / coordinación', monthly: jefeDept});
-    if (eoepDir !== 0) items.push({label:'Director de Equipo de Orientación Educativa (EOEP)', monthly: eoepDir});
-    if (si(flags.maestroESO) && d.adicionalESO[idx] !== 0) items.push({label:'Adicional Maestro ESO', monthly: d.adicionalESO[idx]});
-    if (si(flags.tutor) && d.tutoria[idx] !== 0) items.push({label:'Tutoría', monthly: d.tutoria[idx]});
-    return items;
   }
 };
 
@@ -1538,7 +1078,6 @@ COMUNIDADES['Cataluña'] = makeStandard({
   // "Complement d'indemnització de la Vall d'Aran": Mestres 75,56€/mes, Secundaria i resta 104,83€/mes.
   residenciaVallAran: arr9(75.56,75.56,75.56,104.83,104.83,104.83,104.83,104.83,104.83),
 }, { overrides: {},
-  finalTerms:(idx,anios,flags,d)=> d.productividad[idx]*2,
   complementoMejoraAlwaysOn: true, complementoMejoraInExtra: true, complementoMejoraLabel: 'Complement de millora',
   // adicionalESOInExtra (2026-09-21, a petición del usuario, "revisa comunidad por comunidad"): el
   // "1r Cicle d'ESO" catalán es, igual que en Andalucía/Extremadura/Valencia, una compensación por la
@@ -1588,7 +1127,6 @@ COMUNIDADES['Extremadura'] = makeStandard({
   // específico autonómico y no tocan este complemento.
   directorEOEP: arr9(253.88,80.60,80.60,80.60,80.60,80.60,80.60,80.60,0),
 }, {
-  finalTerms:(idx,anios,flags,d)=> d.productividad[idx]*2,
   // Revisado 2026-09-21 a petición del usuario ("revisa maestro de ESO comunidad por comunidad"): la
   // tabla oficial "Retribuciones del Personal Docente 2026" (Dirección General Personal Docente, Junta
   // de Extremadura) lista un par de columnas "Mensual" / "P.A.C.E." (paga adicional de carácter
@@ -1647,78 +1185,24 @@ COMUNIDADES['Galicia'] = {
     // para quien lo dirige) — se usa igualmente a petición del usuario, como lo que cobra quien lo dirige.
     directorEOEP: arr9(410.45,410.45,410.45,410.45,410.45,410.45,410.45,410.45,0),
   },
-  calc(idx, anios, flags, cargoAmt, d, rules, today, items){
+  conceptos(idx, anios, flags, cargo, d){
     const b = trunc(anios/3);
-    const sexAnual = sexenioStandard(anios, d.sexenio);
-    const tutorTerm = si(flags.tutor) ? d.tutoria[idx]*14 : 0;
-    const adic = si(flags.maestroESO) ? d.adicionalESO[idx] : 0;
-    const jefeDept = (d.jefeDepartamento[idx] && si(flags.jefeDepartamento)) ? d.jefeDepartamento[idx]*14 : 0;
-    const eoepDir = (d.directorEOEP && si(flags.directorEOEP)) ? d.directorEOEP[idx]*14 : 0;
-    const carreraMejora = (d.complementoMejora && si(flags.carreraGeneral)) ? d.complementoMejora[idx]*12 : 0;
-    // Exception (2026-09-20, at the user's request): this complement is for 591-PTFP only — 598
-    // shares 591's data slot (idx1) everywhere else in the engine, but NOT for this one concept.
-    const profesorFP = flags.is598 ? 0 : d.complementoProfesorFP[idx];
-    const cargoInspector = d.complementoCargoInspector[idx];
-    const base = (d.sueldoBase[idx]+d.destino[idx]+d.especifico[idx]+profesorFP+cargoInspector)*12
-      + d.trienios[idx]*b*12
-      + (d.extraSueldoBase[idx]+d.destino[idx])*2
-      + (d.especifico[idx]+profesorFP+cargoInspector)*2
-      + cargoAmt*14
-      + d.extraTrienio[idx]*b*2
-      + adic*12
-      // Adicional Maestro ESO EN LA EXTRA (2026-09-21, revisado a petición del usuario, "comunidad por
-      // comunidad"): a diferencia de la mayoría, en Galicia esto SÍ se paga en la extra — fuentes
-      // sindicales (CIG-Ensino) confirman explícitamente que el "Complemento Retributivo Nivelador" se
-      // paga "en catorce mensualidades iguais: as doce ordinarias máis as dúas pagas extraordinarias".
-      + adic*2
-      + sexAnual*12
-      + tutorTerm
-      + sexAnual*2
-      + jefeDept
-      + eoepDir
-      + carreraMejora;
-    if (items){
-      items.push({label:'Sueldo base', monthly: d.sueldoBase[idx]});
-      if (b>0) items.push({label:'Trienios', monthly: d.trienios[idx]*b});
-      items.push({label:'Complemento de destino', monthly: d.destino[idx]});
-      items.push({label:'Complemento específico (general o básico)', monthly: d.especifico[idx]});
-      if (profesorFP !== 0) items.push({label:'Complemento de profesor de FP', monthly: profesorFP});
-      if (cargoInspector !== 0) items.push({label:'Complemento específico singular', monthly: cargoInspector});
-      items.push({label:'Cargo directivo', monthly: cargoAmt});
-      if (d.adicionalESO[idx] !== 0) items.push({label:'Adicional Maestro ESO', monthly: adic});
-      items.push({label:'Sexenios', monthly: sexAnual});
-      if (d.tutoria[idx] !== 0) items.push({label:'Tutoría', monthly: si(flags.tutor) ? d.tutoria[idx] : 0});
-      if (d.complementoMejora && d.complementoMejora[idx] !== 0) items.push({label:'Complemento de mejora', monthly: si(flags.carreraGeneral) ? d.complementoMejora[idx] : 0});
-      if (d.jefeDepartamento[idx] !== 0) items.push({label:'Jefe de departamento / coordinación',
-        monthly: si(flags.jefeDepartamento) ? d.jefeDepartamento[idx] : 0});
-      if (d.directorEOEP && d.directorEOEP[idx] !== 0) items.push({label:'Director de Equipo de Orientación Educativa (EOEP)',
-        monthly: si(flags.directorEOEP) ? d.directorEOEP[idx] : 0});
-    }
-    return base;
-  },
-  // Tutoría y Complemento de mejora son ×12-only en la fórmula anual de arriba (sin término ×2) — no
-  // se cobran en la paga extra. Adicional Maestro ESO SÍ (ver nota en calc() arriba, fuente CIG-Ensino).
-  pagaExtraItems(idx, anios, flags, d){
-    const b = trunc(anios/3);
-    const sexAnual = sexenioStandard(anios, d.sexenio);
-    const profesorFP = flags.is598 ? 0 : d.complementoProfesorFP[idx];
-    const cargoInspector = d.complementoCargoInspector[idx];
-    const jefeDept = (d.jefeDepartamento[idx] && si(flags.jefeDepartamento)) ? d.jefeDepartamento[idx] : 0;
-    const eoepDir = (d.directorEOEP && si(flags.directorEOEP)) ? d.directorEOEP[idx] : 0;
-    const items = [
-      {label:'Sueldo base', monthly: d.extraSueldoBase[idx]},
-      {label:'Trienios', monthly: d.extraTrienio[idx]*b},
-      {label:'Complemento de destino', monthly: d.destino[idx]},
-      {label:'Complemento específico (general o básico)', monthly: d.especifico[idx]},
+    return [
+      linea('Sueldo base', d.sueldoBase[idx], d.extraSueldoBase[idx]),
+      linea('Trienios', d.trienios[idx]*b, d.extraTrienio[idx]*b),
+      entera('Complemento de destino', d.destino[idx]),
+      entera('Complemento específico (general o básico)', d.especifico[idx]),
+      // El complemento de profesor de FP es del cuerpo 591; el 598 comparte columna y no lo cobra.
+      entera('Complemento de profesor de FP', flags.is598 ? 0 : d.complementoProfesorFP[idx]),
+      entera('Complemento específico singular', d.complementoCargoInspector[idx]),
+      entera('Cargo directivo', cargo),
+      entera('Adicional Maestro ESO', importeSi(d.adicionalESO, idx, flags.maestroESO)),
+      entera('Sexenios', sexenioStandard(anios, d.sexenio)),
+      entera('Tutoría', importeSi(d.tutoria, idx, flags.tutor)),
+      soloMes('Complemento de mejora', importeSi(d.complementoMejora, idx, flags.carreraGeneral)),
+      entera('Jefe de departamento / coordinación', importeSi(d.jefeDepartamento, idx, flags.jefeDepartamento)),
+      entera('Director de Equipo de Orientación Educativa (EOEP)', importeSi(d.directorEOEP, idx, flags.directorEOEP)),
     ];
-    if (profesorFP !== 0) items.push({label:'Complemento de profesor de FP', monthly: profesorFP});
-    if (cargoInspector !== 0) items.push({label:'Complemento específico singular', monthly: cargoInspector});
-    items.push({label:'Sexenios', monthly: sexAnual});
-    if (jefeDept !== 0) items.push({label:'Jefe de departamento / coordinación', monthly: jefeDept});
-    if (eoepDir !== 0) items.push({label:'Director de Equipo de Orientación Educativa (EOEP)', monthly: eoepDir});
-    if (si(flags.maestroESO) && d.adicionalESO[idx] !== 0) items.push({label:'Adicional Maestro ESO', monthly: d.adicionalESO[idx]});
-    if (si(flags.tutor) && d.tutoria[idx] !== 0) items.push({label:'Tutoría', monthly: d.tutoria[idx]});
-    return items;
   }
 };
 
@@ -1762,7 +1246,6 @@ COMUNIDADES['Madrid'] = makeStandard({
   // Equipos con 12 o más profesionales (BOCM nº 33, 9-2-2026, p. 53): 187,65 €; con menos de 12 serían 143,86 €.
   directorEOEP: fill(187.65),
 }, {
-  finalTerms:(idx,anios,flags,d)=> d.productividad[idx]*2,
   // Alumnado asumido por tipo de centro (2026-09-21, a petición del usuario) — editable en Datos CCAA
   // ("Reglas / parámetros especiales"), alimenta recalcMadridCargoDirectivo() más abajo, que deriva
   // la tabla de cargo directivo real (módulo fijo + 0,63€/alumno) de estos valores en vez de tenerla
@@ -1861,7 +1344,6 @@ COMUNIDADES['Valencia'] = makeStandard({
 }, {
   // Sin "valor propio", resolveSalaryData() sustituye `destino` por el del Ministerio y se perdía el nivel 28.
   overrides: { destino: arr9(592.11,729.14,729.14,729.14,729.14,729.14,729.14,873.38,1041.22) },
-  finalTerms:(idx,anios,flags,d)=> d.productividad[idx]*2,
   // adicionalESOInExtra (2026-09-21, a petición del usuario, "revisa comunidad por comunidad"): la
   // ficha de ANPE C. Valenciana modela esto como una reasignación real del propio Complemento de
   // destino (fila "Maestros ESO" con destino=729,14€, no una línea aparte), y su propia fórmula de
@@ -1918,7 +1400,6 @@ COMUNIDADES['País Vasco'] = makeStandard({
     destino: arr9(701.21,880.09,880.09,880.09,880.09,880.09,880.09,1083.17,1083.17),
     trienios: arr9(52.73,52.73,52.73,63.87,63.87,63.87,63.87,63.87,63.87), // Antigüedad + Diferencia Básica
   },
-  finalTerms:(idx,anios,flags,d)=> d.productividad[idx]*2,
   tutoriaInExtra: true, adicionalESOInExtra: true, sexenioSinPersists: true });
 
 // ---------- LA RIOJA ----------
@@ -1965,71 +1446,24 @@ COMUNIDADES['La Rioja'] = {
     carreraGradoII: arr9(108.72,108.72,108.72,141.41,141.41,141.41,141.41,141.41,141.41),
   },
   rules: { carreraUmbral1: 5, carreraUmbral2: 11 },
-  calc(idx, anios, flags, cargoAmt, d, rules, today, items){
+  conceptos(idx, anios, flags, cargo, d, rules){
     const b = trunc(anios/3);
     const carrera = !si(flags.carreraGeneral) ? 0
       : anios > rules.carreraUmbral2 ? d.carreraGradoII[idx]
       : anios > rules.carreraUmbral1 ? d.carreraGradoI[idx] : 0;
-    const sexAnual = sexenioStandard(anios, d.sexenio);
-    const jefeDept = (d.jefeDepartamento && si(flags.jefeDepartamento)) ? d.jefeDepartamento[idx] : 0;
-    const eoepDir = (d.directorEOEP && si(flags.directorEOEP)) ? d.directorEOEP[idx] : 0;
-    const cargoInspector = d.complementoCargoInspector[idx];
-    const base = (d.sueldoBase[idx]+d.destino[idx]+d.especifico[idx]+cargoInspector)*12
-      + d.trienios[idx]*b*12
-      + (d.extraSueldoBase[idx]+d.destino[idx])*2
-      + (d.especifico[idx]+cargoInspector)*2
-      + cargoAmt*14
-      + jefeDept*14
-      + eoepDir*14
-      + d.extraTrienio[idx]*b*2
-      // Corrected 2026-09-19 at the user's request: La Rioja's own formula gated adicionalESO on
-      // $C$4="s" (never equals the real "SI"/"NO" selector value) — dead code, now live.
-      + (si(flags.maestroESO) ? d.adicionalESO[idx]*12 : 0)
-      + sexAnual*12
-      + 0 // Tutoría row is 0 in this community's data (and its own C7 gate is also dead: "s")
-      + sexAnual*2
-      + carrera*14;
-    if (items){
-      items.push({label:'Sueldo base', monthly: d.sueldoBase[idx]});
-      if (b>0) items.push({label:'Trienios', monthly: d.trienios[idx]*b});
-      items.push({label:'Complemento de destino', monthly: d.destino[idx]});
-      items.push({label:'Complemento específico (general o básico)', monthly: d.especifico[idx]});
-      if (cargoInspector !== 0) items.push({label:'Complemento específico singular', monthly: cargoInspector});
-      items.push({label:'Cargo directivo', monthly: cargoAmt});
-      if (d.jefeDepartamento && d.jefeDepartamento[idx] !== 0) items.push({label:'Jefe de departamento / coordinación', monthly: jefeDept});
-      if (d.directorEOEP && d.directorEOEP[idx] !== 0) items.push({label:'Director de Equipo de Orientación Educativa (EOEP)', monthly: eoepDir});
-      if (d.adicionalESO[idx] !== 0) items.push({label:'Adicional Maestro ESO', monthly: si(flags.maestroESO) ? d.adicionalESO[idx] : 0});
-      items.push({label:'Sexenios', monthly: sexAnual});
-      if (d.carreraGradoI[idx] !== 0 || d.carreraGradoII[idx] !== 0) items.push({label:'Carrera profesional (Grado I/II)', monthly: carrera});
-    }
-    return base;
-  },
-  // Corrected 2026-09-19: verified directly against "Nómina La Rioja (Enero 2026).xlsx" — its own
-  // paga-extra formula (Nómina!F29) literally ends in "...+F13" (F13 = Complemento de grado), i.e.
-  // the real payslip DOES repeat "Carrera profesional / evaluación docente" in the June/December
-  // extra payment, unlike most other comunidades — so it's included here too. Only Adicional Maestro
-  // ESO is ×12-only in the annual formula above and excluded from the extra.
-  pagaExtraItems(idx, anios, flags, d, rules){
-    const b = trunc(anios/3);
-    const carrera = !si(flags.carreraGeneral) ? 0
-      : anios > rules.carreraUmbral2 ? d.carreraGradoII[idx]
-      : anios > rules.carreraUmbral1 ? d.carreraGradoI[idx] : 0;
-    const sexAnual = sexenioStandard(anios, d.sexenio);
-    const jefeDept = (d.jefeDepartamento && si(flags.jefeDepartamento)) ? d.jefeDepartamento[idx] : 0;
-    const eoepDir = (d.directorEOEP && si(flags.directorEOEP)) ? d.directorEOEP[idx] : 0;
-    const cargoInspector = d.complementoCargoInspector[idx];
-    const items = [
-      {label:'Sueldo base', monthly: d.extraSueldoBase[idx]},
-      {label:'Trienios', monthly: d.extraTrienio[idx]*b},
-      {label:'Complemento de destino', monthly: d.destino[idx]},
-      {label:'Complemento específico (general o básico)', monthly: d.especifico[idx]},
+    return [
+      linea('Sueldo base', d.sueldoBase[idx], d.extraSueldoBase[idx]),
+      linea('Trienios', d.trienios[idx]*b, d.extraTrienio[idx]*b),
+      entera('Complemento de destino', d.destino[idx]),
+      entera('Complemento específico (general o básico)', d.especifico[idx]),
+      entera('Complemento específico singular', d.complementoCargoInspector[idx]),
+      entera('Cargo directivo', cargo),
+      entera('Jefe de departamento / coordinación', importeSi(d.jefeDepartamento, idx, flags.jefeDepartamento)),
+      entera('Director de Equipo de Orientación Educativa (EOEP)', importeSi(d.directorEOEP, idx, flags.directorEOEP)),
+      soloMes('Adicional Maestro ESO', importeSi(d.adicionalESO, idx, flags.maestroESO)), // 12 mensualidades
+      entera('Sexenios', sexenioStandard(anios, d.sexenio)),
+      entera('Carrera profesional (Grado I/II)', carrera), // en las 14 pagas
     ];
-    if (cargoInspector !== 0) items.push({label:'Complemento específico singular', monthly: cargoInspector});
-    if (jefeDept !== 0) items.push({label:'Jefe de departamento / coordinación', monthly: jefeDept});
-    if (eoepDir !== 0) items.push({label:'Director de Equipo de Orientación Educativa (EOEP)', monthly: eoepDir});
-    items.push({label:'Sexenios', monthly: sexAnual});
-    if (d.carreraGradoI[idx] !== 0 || d.carreraGradoII[idx] !== 0) items.push({label:'Carrera profesional (Grado I/II)', monthly: carrera});
-    return items;
   }
 };
 
@@ -2060,7 +1494,7 @@ COMUNIDADES['La Rioja'] = {
 // productividadFijaMensual, shiftDestino, shiftProdFija y carreraProfesional, cifra a cifra). El
 // mismo ANEXO trae también la tabla completa de "Paga adicional del complemento específico"
 // (graduada por nº de sexenios 0-5), que faltaba por completo — ver pagaAdicionalEspecifico y
-// pagaExtraOverride más abajo. El resto del BORM (fuera del ANEXO XI) es la subida genérica de
+// conceptos() más abajo. El resto del BORM (fuera del ANEXO XI) es la subida genérica de
 // "Administración General" (grupos A1/A2/C1/C2/E, no cuerpos docentes) — no aporta nada docente-
 // específico salvo confirmar la escala genérica de complemento de destino por nivel.
 COMUNIDADES['Murcia'] = {
@@ -2106,123 +1540,33 @@ COMUNIDADES['Murcia'] = {
   // frase literal — confirmar con una nómina real de junio con cargo.
   cargoSoloOrdinario: true,
   rules: { carreraMinAnios: 6 },
-  calc(idx, anios, flags, cargoAmt, d, rules, today, items){
+  conceptos(idx, anios, flags, cargo, d, rules){
     const b = trunc(anios/3);
-    const s = d.sexenio;
-    const sexNormal = sexenioStandard(anios, s);
-    const jefeDept = (d.jefeDepartamento && si(flags.jefeDepartamento)) ? d.jefeDepartamento[idx] : 0;
-    const eoepDir = (d.directorEOEP && si(flags.directorEOEP)) ? d.directorEOEP[idx] : 0;
-    // Carrera profesional (2026-09-19, umbral real añadido 2026-09-21): gated by the "Carrera
-    // profesional" toggle AND a real eligibility threshold — confirmed (STERM/intersindicalrm.org,
-    // resoluciones de encuadramiento CARM) that Tramo I requires "1 sexenio completo" (6 años de
-    // servicio); tramos superiores exigirían una "evaluación de desempeño" nunca definida por la
-    // Administración, así que en la práctica solo existe Tramo I. Before this, the toggle alone
-    // controlled payment with no años check, so it could show Tramo I as payable for someone with 0
-    // años de servicio, which isn't real. Murcia already has a real per-cuerpo figure for this
-    // (d.carreraProfesional, Tramo I), so the toggle now just lets the user opt out even once
-    // eligible, not fake an eligibility that doesn't exist yet.
-    const carreraProf = (si(flags.carreraGeneral) && anios >= rules.carreraMinAnios) ? d.carreraProfesional[idx] : 0;
+    // La extra de Murcia no repite el específico ni la productividad del mes: lleva sueldo, trienios y
+    // destino más sus tres conceptos propios (BORM, Anexo XI; cuadra al céntimo con el total semestral
+    // publicado para los cinco grupos). Cargo, jefatura y dirección de EOEP se cobran en 12 pagas.
     const nSex = Math.min(trunc(anios/6), 5);
-    const pagaAdicTable = idx === 8 ? d.pagaAdicionalEspecifico.inspeccion
+    const pagaAdicional = idx === 8 ? d.pagaAdicionalEspecifico.inspeccion
       : idx === 7 ? d.pagaAdicionalEspecifico.catedraticos
       : d.pagaAdicionalEspecifico.general;
-    // Corrected 2026-09-21 against the official BORM (see note above the community definition): the
-    // paga extra (junio/diciembre) does NOT pay the monthly específico/productividad at any
-    // percentage — it pays its OWN distinct concepts instead, all confirmed exact against the
-    // official "TOTAL PAGA SEMESTRAL" figures: destino (full), "Productividad semestral" (factor
-    // destino + factor específico — shiftDestino/shiftProdFija, ×2 for the two payments) and "Paga
-    // adicional del complemento específico" (pagaAdicTable[nSex], also ×2). This replaces the old
-    // (especificoGeneral+especificoSingular)×70% + productividadFijaMensual×60% + sexenioExtra-ladder
-    // terms, which were never actually verified against an official source and turned out wrong —
-    // removing them changed the ANNUAL total, not just the payslip display.
-    const base = (d.sueldoBase[idx]+d.destino[idx]+d.especificoGeneral[idx]+d.especificoSingular[idx]+d.productividadFijaMensual[idx])*12
-      + d.trienios[idx]*b*12
-      + (d.extraSueldoBase[idx]+d.destino[idx])*2
-      + cargoAmt*12
-      + jefeDept*12
-      + eoepDir*12
-      + d.extraTrienio[idx]*b*2
-      + (si(flags.maestroESO) ? d.adicionalESO[idx]*12 : 0)   // Murcia's own gate uses "si" (real)
-      + sexNormal*12
-      + (si(flags.tutor) ? 0 : 0) // Tutoría row is 0 in this community's data
-      + carreraProf*12
-      + d.shiftDestino[idx]*2
-      + d.shiftProdFija[idx]*2
-      + pagaAdicTable[nSex]*2;
-    if (items){
-      items.push({label:'Sueldo base', monthly: d.sueldoBase[idx]});
-      if (b>0) items.push({label:'Trienios', monthly: d.trienios[idx]*b});
-      items.push({label:'Complemento de destino', monthly: d.destino[idx]});
-      items.push({label:'Complemento específico (general o básico)', monthly: d.especificoGeneral[idx]});
-      items.push({label:'Complemento específico singular', monthly: d.especificoSingular[idx]});
-      items.push({label:'Productividad fija mensual', monthly: d.productividadFijaMensual[idx]});
-      items.push({label:'Cargo directivo', monthly: cargoAmt});
-      if (d.jefeDepartamento && d.jefeDepartamento[idx] !== 0) items.push({label:'Jefe de departamento / coordinación', monthly: jefeDept});
-      if (d.directorEOEP && d.directorEOEP[idx] !== 0) items.push({label:'Director de Equipo de Orientación Educativa (EOEP)', monthly: eoepDir});
-      if (d.adicionalESO[idx] !== 0) items.push({label:'Adicional Maestro ESO', monthly: si(flags.maestroESO) ? d.adicionalESO[idx] : 0});
-      items.push({label:'Sexenios', monthly: sexNormal});
-      // Source label is "Carrera profesional (a partir de 6 años antigüedad)". Gated by the "Carrera
-      // profesional" toggle (off by default) AND the real años>=rules.carreraMinAnios threshold (see
-      // carreraProf above) — shown normally now (2026-09-21, a petición del usuario), unlike the
-      // original ground_truth_fixture, which never itemized it on any tested "Nómina mensual" row
-      // (all with the toggle off, so it correctly never appeared there either).
-      if (d.carreraProfesional[idx] !== 0) items.push({label:'Carrera profesional (Tramo I)', monthly: carreraProf});
-    }
-    return base;
-  },
-  // "Nómina mensual" paga-extra block for Murcia — rewritten 2026-09-21 against the official BORM
-  // (Acuerdo de Consejo de Gobierno de 11-12-2025, BORM núm. 291), replacing a version that had been
-  // "confirmed verbatim against the [Excel] source dump" but never against an official document. At
-  // the user's request to check the real document instead of the Excel: summing ONLY the official
-  // building blocks below (no percentage reductions of any kind) reproduces the union-published
-  // "TOTAL PAGA SEMESTRAL (sin antigüedad)" EXACTLY for all 5 cuerpo groups, Inspección included
-  // (2.492,21 / 2.684,87 / 2.666,09 / 2.969,54 / 3.027,12€) — confirming the paga extra does NOT pay
-  // the monthly específico or productividad fija at any percentage. It pays instead: sueldo/trienio
-  // at their own reduced rate, destino at full rate, "Productividad semestral" (shiftDestino +
-  // shiftProdFija — the CARM's own "factor de complemento de destino"/"factor complemento
-  // específico" tables, uniform for every cuerpo including Inspección) and "Paga adicional del
-  // complemento específico" (pagaAdicionalEspecifico above), graduated by nº de sexenios (0-5).
-  pagaExtraOverride(idx, anios, flags, d){
-    const b = trunc(anios/3);
-    const nSex = Math.min(trunc(anios/6), 5);
-    const pagaAdicTable = idx === 8 ? d.pagaAdicionalEspecifico.inspeccion
-      : idx === 7 ? d.pagaAdicionalEspecifico.catedraticos
-      : d.pagaAdicionalEspecifico.general;
-    // Jefe de departamento (2026-09-21, corregido): la fórmula anual lo paga ×14 (jefeDept*14, arriba
-    // en calc()) igual que el resto de comunidades, pero se había quedado fuera de este override — sin
-    // "Ajuste" que lo compensara (este override sustituye el total entero, no pasa por esa mecánica),
-    // el bruto de junio/diciembre se quedaba corto en su importe cuando el interruptor estaba activo.
-    const jefeDept = (d.jefeDepartamento && si(flags.jefeDepartamento)) ? d.jefeDepartamento[idx] : 0;
-    const eoepDir = (d.directorEOEP && si(flags.directorEOEP)) ? d.directorEOEP[idx] : 0;
-    return d.extraSueldoBase[idx] + d.extraTrienio[idx]*b + d.destino[idx]
-      + d.shiftDestino[idx] + d.shiftProdFija[idx] + pagaAdicTable[nSex];
-  },
-  // Itemized version of pagaExtraOverride (2026-09-21, a petición del usuario), for the "Su nómina"
-  // payslip display: replaces the app's generic fallback (repeat every monthly concept at its
-  // ordinary rate, then patch the gap with a single "Ajuste" row) with the real named concepts the
-  // paga extra actually pays — confirmed against the CARM/BORM source. Sums to EXACTLY the same total
-  // as pagaExtraOverride, term for term, so no "Ajuste" row is ever needed for Murcia. Notably, the
-  // ordinary month's "Complemento específico general/singular" and "Productividad fija mensual" are
-  // NOT paid at their monthly rate in the extra — they're replaced here by "Complemento específico
-  // (70%)", "Productividad (60%)", "Productividad semestral" and "Paga adicional del complemento
-  // específico", none of which repeat the monthly figures.
-  pagaExtraItems(idx, anios, flags, d){
-    const b = trunc(anios/3);
-    const nSex = Math.min(trunc(anios/6), 5);
-    const pagaAdicTable = idx === 8 ? d.pagaAdicionalEspecifico.inspeccion
-      : idx === 7 ? d.pagaAdicionalEspecifico.catedraticos
-      : d.pagaAdicionalEspecifico.general;
-    const jefeDept = (d.jefeDepartamento && si(flags.jefeDepartamento)) ? d.jefeDepartamento[idx] : 0;
-    const eoepDir = (d.directorEOEP && si(flags.directorEOEP)) ? d.directorEOEP[idx] : 0;
-    const items = [
-      {label:'Sueldo base', monthly: d.extraSueldoBase[idx]},
-      {label:'Trienios', monthly: d.extraTrienio[idx]*b},
-      {label:'Complemento de destino', monthly: d.destino[idx]},
-      {label:'Productividad semestral (factor destino)', monthly: d.shiftDestino[idx]},
-      {label:'Productividad semestral (factor específico)', monthly: d.shiftProdFija[idx]},
-      {label:'Paga adicional del complemento específico', monthly: pagaAdicTable[nSex]},
+    const carrera = (si(flags.carreraGeneral) && anios >= rules.carreraMinAnios) ? d.carreraProfesional[idx] : 0;
+    return [
+      linea('Sueldo base', d.sueldoBase[idx], d.extraSueldoBase[idx]),
+      linea('Trienios', d.trienios[idx]*b, d.extraTrienio[idx]*b),
+      entera('Complemento de destino', d.destino[idx]),
+      soloMes('Complemento específico (general o básico)', d.especificoGeneral[idx]),
+      soloMes('Complemento específico singular', d.especificoSingular[idx]),
+      soloMes('Productividad fija mensual', d.productividadFijaMensual[idx]),
+      soloMes('Cargo directivo', cargo),
+      soloMes('Jefe de departamento / coordinación', importeSi(d.jefeDepartamento, idx, flags.jefeDepartamento)),
+      soloMes('Director de Equipo de Orientación Educativa (EOEP)', importeSi(d.directorEOEP, idx, flags.directorEOEP)),
+      soloMes('Adicional Maestro ESO', importeSi(d.adicionalESO, idx, flags.maestroESO)),
+      soloMes('Sexenios', sexenioStandard(anios, d.sexenio)),
+      soloMes('Carrera profesional (Tramo I)', carrera),
+      soloExtra('Productividad semestral (factor destino)', d.shiftDestino[idx]),
+      soloExtra('Productividad semestral (factor específico)', d.shiftProdFija[idx]),
+      soloExtra('Paga adicional del complemento específico', pagaAdicional[nSex]),
     ];
-    return items;
   }
 };
 
@@ -2270,80 +1614,24 @@ COMUNIDADES['Ceuta y Melilla'] = {
     jefeDepartamento: arr9(0,82.18,82.18,82.18,82.18,82.18,82.18,82.18,82.18),
   },
   rules: {},
-  calc(idx, anios, flags, cargoAmt, d, rules, today, items){
+  conceptos(idx, anios, flags, cargo, d){
     const b = trunc(anios/3);
-    const sexAnual = sexenioStandard(anios, d.sexenio);
-    const jefeDept = (d.jefeDepartamento && si(flags.jefeDepartamento)) ? d.jefeDepartamento[idx] : 0;
-    const eoepDir = (d.directorEOEP && si(flags.directorEOEP)) ? d.directorEOEP[idx] : 0;
-    const cargoInspector = d.complementoCargoInspector ? d.complementoCargoInspector[idx] : 0;
-    const base = (d.sueldoBase[idx]+d.destino[idx]+d.especifico[idx]+cargoInspector+d.residencia[idx])*12
-      + d.trienios[idx]*b*12
-      + (d.extraSueldoBase[idx]+d.destino[idx])*2
-      + (d.especifico[idx]+cargoInspector)*2
-      + cargoAmt*14
-      + jefeDept*14
-      + eoepDir*14
-      + d.extraTrienio[idx]*b*2
-      + d.trieniosResidencia[idx]*b*12
-      + (si(flags.maestroESO) ? d.adicionalESO[idx]*12 : 0)
-      // Adicional Maestro ESO EN LA EXTRA (2026-09-21, revisado a petición del usuario, "comunidad por
-      // comunidad"): fuentes confirman que quien imparte 1º/2º de ESO cobra el complemento de destino
-      // de nivel 24 en vez del nivel 21 propio — el mismo mecanismo que el resto de comunidades,
-      // pagado también en la extra (a diferencia de Residencia, que sí queda fuera, ver
-      // pagaExtraAdjust arriba).
-      + (si(flags.maestroESO) ? d.adicionalESO[idx]*2 : 0)
-      + sexAnual*12
-      + (si(flags.tutor) ? d.tutoria[idx]*14 : 0)
-      + sexAnual*2
-      + d.productividad[idx]*2;
-    if (items){
-      items.push({label:'Sueldo base', monthly: d.sueldoBase[idx]});
-      if (b>0) items.push({label:'Trienios', monthly: d.trienios[idx]*b});
-      items.push({label:'Complemento de destino', monthly: d.destino[idx]});
-      items.push({label:'Complemento específico (general o básico)', monthly: d.especifico[idx]});
-      if (cargoInspector !== 0) items.push({label:'Complemento específico singular', monthly: cargoInspector});
-      items.push({label:'Residencia', monthly: d.residencia[idx]});
-      items.push({label:'Trienios de residencia', monthly: d.trieniosResidencia[idx]*b});
-      items.push({label:'Cargo directivo', monthly: cargoAmt});
-      if (d.jefeDepartamento && d.jefeDepartamento[idx] !== 0) items.push({label:'Jefe de departamento / coordinación', monthly: jefeDept});
-      if (d.directorEOEP && d.directorEOEP[idx] !== 0) items.push({label:'Director de Equipo de Orientación Educativa (EOEP)', monthly: eoepDir});
-      if (d.adicionalESO[idx] !== 0) items.push({label:'Adicional Maestro ESO', monthly: si(flags.maestroESO) ? d.adicionalESO[idx] : 0});
-      items.push({label:'Sexenios', monthly: sexAnual});
-      if (d.tutoria[idx] !== 0) items.push({label:'Tutoría', monthly: si(flags.tutor) ? d.tutoria[idx] : 0});
-    }
-    return base;
-  },
-  // Corregido 2026-10-02 (auditoría de anomalías): la residencia se pagaba ×14 en el total anual (herencia de
-  // la fórmula del Excel, que la metía también en el término ×2 de las pagas extra) pero ni la nómina mensual
-  // ni la paga extra la mostraban, así que el total anual no cuadraba con 12×mes + 2×extra (+2.205€/año en
-  // A1, +1.642€ en A2). Las tablas oficiales de la indemnización por residencia (Resoluciones de la Secretaría
-  // de Estado de Hacienda de 2008/2009) dicen literalmente "La indemnización por residencia comprende doce
-  // mensualidades, sin repercusión en pagas extraordinarias" — y lo mismo para los incrementos por trienio.
-  // Ahora va solo ×12 (en el término ordinario) y no entra en la paga extra: ya no hace falta pagaExtraAdjust.
-  // Itemized version of the real paga extra (2026-09-21, a petición del usuario): "Residencia" y
-  // "Trienios de residencia" no se cobran en la extra (confirmado numéricamente: sin ellas, la suma
-  // de los conceptos reales coincide exacta con pagaExtraTotal; con ellas, el mecanismo genérico de
-  // la app exigía un "Ajuste" de -1.770,17€ = -(residencia+trieniosResidencia) para cancelar el
-  // sobrante). Tampoco Adicional Maestro ESO/Tutoría/Complemento de mejora, ninguno con término ×2.
-  pagaExtraItems(idx, anios, flags, d){
-    const b = trunc(anios/3);
-    const sexAnual = sexenioStandard(anios, d.sexenio);
-    const jefeDept = (d.jefeDepartamento && si(flags.jefeDepartamento)) ? d.jefeDepartamento[idx] : 0;
-    const eoepDir = (d.directorEOEP && si(flags.directorEOEP)) ? d.directorEOEP[idx] : 0;
-    const cargoInspector = d.complementoCargoInspector ? d.complementoCargoInspector[idx] : 0;
-    const items = [
-      {label:'Sueldo base', monthly: d.extraSueldoBase[idx]},
-      {label:'Trienios', monthly: d.extraTrienio[idx]*b},
-      {label:'Complemento de destino', monthly: d.destino[idx]},
-      {label:'Complemento específico (general o básico)', monthly: d.especifico[idx]},
-      {label:'Sexenios', monthly: sexAnual},
+    return [
+      linea('Sueldo base', d.sueldoBase[idx], d.extraSueldoBase[idx]),
+      linea('Trienios', d.trienios[idx]*b, d.extraTrienio[idx]*b),
+      entera('Complemento de destino', d.destino[idx]),
+      entera('Complemento específico (general o básico)', d.especifico[idx]),
+      entera('Complemento específico singular', d.complementoCargoInspector ? d.complementoCargoInspector[idx] : 0),
+      soloMes('Residencia', d.residencia[idx]),
+      soloMes('Trienios de residencia', d.trieniosResidencia[idx]*b),
+      entera('Cargo directivo', cargo),
+      entera('Jefe de departamento / coordinación', importeSi(d.jefeDepartamento, idx, flags.jefeDepartamento)),
+      entera('Director de Equipo de Orientación Educativa (EOEP)', importeSi(d.directorEOEP, idx, flags.directorEOEP)),
+      entera('Adicional Maestro ESO', importeSi(d.adicionalESO, idx, flags.maestroESO)),
+      entera('Sexenios', sexenioStandard(anios, d.sexenio)),
+      entera('Tutoría', importeSi(d.tutoria, idx, flags.tutor)),
+      soloExtra('Productividad', d.productividad[idx]),
     ];
-    if (cargoInspector !== 0) items.push({label:'Complemento específico singular', monthly: cargoInspector});
-    if (jefeDept !== 0) items.push({label:'Jefe de departamento / coordinación', monthly: jefeDept});
-    if (eoepDir !== 0) items.push({label:'Director de Equipo de Orientación Educativa (EOEP)', monthly: eoepDir});
-    if (si(flags.maestroESO) && d.adicionalESO[idx] !== 0) items.push({label:'Adicional Maestro ESO', monthly: d.adicionalESO[idx]});
-    if (si(flags.tutor) && d.tutoria[idx] !== 0) items.push({label:'Tutoría', monthly: d.tutoria[idx]});
-    return items;
   }
 };
 
@@ -2429,41 +1717,20 @@ COMUNIDADES['Navarra'] = {
   rules: {
     thresholds: [5, 6.583333, 10, 13.166667, 15, 19.75, 20, 25, 26.333333, 30, 32.916667, 35, 40]
   },
-  calc(idx, anios, flags, cargoAmt, d, rules, today, items){
-    const ladder = (idx<=2) ? d.ladderMaestros : d.ladderPES;
-    // descending cascade: highest threshold <= anios wins
-    let antig = 0;
-    const sorted = [...rules.thresholds].sort((a,b)=>b-a);
-    for (const t of sorted){ if (anios >= t) { antig = ladder[t]; break; } }
-    const esoAdd = si(flags.maestroESO) ? d.adicionalESO[idx] : 0;
-    const jefeDept = (d.jefeDepartamento && si(flags.jefeDepartamento)) ? d.jefeDepartamento[idx] : 0;
-    const cargoInspector = d.complementoCargoInspector ? d.complementoCargoInspector[idx] : 0;
-    const base = (d.sueldoBase[idx]+d.especifico[idx]+cargoInspector+esoAdd+antig+jefeDept)*12
-      + ((d.sueldoBase[idx]+d.especifico[idx]+cargoInspector+esoAdd+antig+jefeDept)*2) // Extra Sueldo Base = Sueldo Base for Navarra (r631=+r630)
-      + cargoAmt*14;
-    if (items){
-      items.push({label:'Sueldo base', monthly: d.sueldoBase[idx]});
-      items.push({label:'Complemento específico (general o básico)', monthly: d.especifico[idx]});
-      if (cargoInspector !== 0) items.push({label:'Complemento específico singular', monthly: cargoInspector});
-      // Corrected 2026-09-22 (a petición del usuario, "el check de Maestro ESO no muestra el
-      // concepto"): esoAdd used to be folded silently into the específico line above (same total,
-      // but no visible "Adicional Maestro ESO" row and no obvious change when toggling the switch) —
-      // now itemized as its own line, matching every other comunidad's convention.
-      if (d.adicionalESO[idx] !== 0) items.push({label:'Adicional Maestro ESO', monthly: esoAdd});
-      if (d.jefeDepartamento && d.jefeDepartamento[idx] !== 0) items.push({label:'Jefe de departamento / coordinación', monthly: jefeDept});
-      if (antig !== 0) items.push({label:'Antigüedad (escala de grados/quinquenios)', monthly: antig});
-      // Corrected 2026-09-24 (a petición del usuario, "olvídate de la excel ya... el importe lo
-      // tienen que cobrar todos los meses"): el Excel original de Navarra oculta esta fila del total
-      // ordinario mensual (su fórmula T17:T21 deja fuera la fila 29 de Cargo directivo, y solo la
-      // reincorpora en el re-cálculo de la paga extra, T36) — un director de Navarra parecía no cobrar
-      // el complemento salvo en junio/diciembre. Se trata igual que en el resto de comunidades: se
-      // muestra cada mes con normalidad (displayMonthly por defecto = monthly) y no se reincluye aparte
-      // en la paga extra (sin keepInPagaExtra, sigue la regla general que ya excluye el cargo del
-      // bloque de paga extra en todas las comunidades). El total anual no cambia — seguía siendo
-      // correcto ya antes de este cambio, solo el desglose mensual estaba mal mostrado.
-      items.push({label:'Cargo directivo', monthly: cargoAmt});
-    }
-    return base;
+  conceptos(idx, anios, flags, cargo, d, rules){
+    const escala = (idx<=2) ? d.ladderMaestros : d.ladderPES;
+    // La antigüedad es el tramo más alto alcanzado.
+    const tramo = [...rules.thresholds].sort((a,b)=>b-a).find(t => anios >= t);
+    // En Navarra la paga extra repite la mensualidad entera, sueldo base incluido.
+    return [
+      entera('Sueldo base', d.sueldoBase[idx]),
+      entera('Complemento específico (general o básico)', d.especifico[idx]),
+      entera('Complemento específico singular', d.complementoCargoInspector ? d.complementoCargoInspector[idx] : 0),
+      entera('Adicional Maestro ESO', importeSi(d.adicionalESO, idx, flags.maestroESO)),
+      entera('Jefe de departamento / coordinación', importeSi(d.jefeDepartamento, idx, flags.jefeDepartamento)),
+      entera('Antigüedad (escala de grados/quinquenios)', tramo === undefined ? 0 : escala[tramo]),
+      entera('Cargo directivo', cargo),
+    ];
   }
 };
 
@@ -2594,23 +1861,6 @@ function resolveSingulares(def, idx, jefeFlag, cargoAmt, eoepFlag){
     keep
   };
 }
-// Misma resolución a partir de un perfil (para la UI: la paga extra itemizada llama a
-// def.pagaExtraItems con el perfil y salaryData, y necesita los mismos datos ya resueltos).
-function resolveSingularesFor(community, profile){
-  const def = COMUNIDADES[community];
-  const idx = cuerpoIndex(profile.cuerpo);
-  const grp = resolveCargoGroup(community, idx, profile.tablaCargo);
-  const raw = getCargoAmount(community, grp, profile.tipoCentro, profile.cargoDirectivo);
-  const cargoAmt = (idx === 8 || raw === CARGO_ERROR) ? 0 : raw;
-  const fl = buildFlags(profile);
-  return resolveSingulares(def, idx, fl.jefeDepartamento, cargoAmt, fl.directorEOEP);
-}
-
-// Banderas que lee cada calc()/pagaExtraItems() de comunidad, derivadas del perfil. Extraído de
-// computeCommunity (2026-10-02, auditoría de anomalías) para que la paga extra itemizada de la UI use
-// EXACTAMENTE las mismas banderas: antes se le pasaba el perfil crudo, así que Baleares veía
-// flags.funcionario sin definir (CEA de interino en la extra aunque fuese funcionario, con una fila
-// "Ajuste" de +125€) y Galicia flags.is598 sin definir.
 // Jefe de inspección (2026-11-09, a petición del usuario): cargo propio del cuerpo de Inspección (510), que se elige
 // en el selector de Cargo directivo. El importe de cada comunidad es el INCREMENTO mensual sobre lo que cobra un
 // inspector sin cargo (ver JEFE_INSPECCION_DATA al final del motor) y se paga en 14 pagas. Solo cuenta para el cuerpo 510.
@@ -2637,13 +1887,8 @@ function jornadaFactor(profile){
   return (typeof k === 'number') ? k : 1;
 }
 function scaleItems(items, k){
-  if (!items || k === 1) return items;
-  return items.map(it => {
-    const o = Object.assign({}, it);
-    if (typeof o.monthly === 'number') o.monthly *= k;
-    if (typeof o.displayMonthly === 'number') o.displayMonthly *= k;
-    return o;
-  });
+  if (k === 1) return items;
+  return items.map(it => Object.assign({}, it, { monthly: it.monthly * k, extra: it.extra * k }));
 }
 // Baleares' calc() reads flags.funcionario==='carrera' to gate its seniority-scaled autonomous
 // complement — a structurally different concept from the national 3-way "Situación Laboral" field
@@ -2667,34 +1912,9 @@ function buildFlags(profile){
     is598: profile.cuerpo === CUERPO_598_LABEL
   };
 }
-// Desglose real de la paga extra de una comunidad (o null si no define pagaExtraItems), con las mismas
-// banderas y la misma regla de "solo se cobra el mayor" que el cálculo anual.
-function pagaExtraItemsFor(community, profile){
-  const def = COMUNIDADES[community];
-  if (!def || typeof def.pagaExtraItems !== 'function') return null;
-  const idx = cuerpoIndex(profile.cuerpo);
-  const rs = resolveSingularesFor(community, profile);
-  const flags = buildFlags(profile);
-  flags.jefeDepartamento = rs.jefeFlag;
-  flags.directorEOEP = rs.eoepFlag;
-  const items = def.pagaExtraItems(idx, profile.anios, flags, rs.sd, def.rules).slice();
-  // Cargo directivo en las pagas extra (ver nota en computeCommunity). Murcia (def.cargoSoloOrdinario) no lo cobra
-  // en las extras; Aragón lo cobra reducido (def.rules.reduccionPagaExtra, igual que su específico).
-  if (rs.cargoAmt > 0 && !def.cargoSoloOrdinario){
-    const f = (def.rules && def.rules.reduccionPagaExtra !== undefined && def.cargoReducidoEnExtra) ? def.rules.reduccionPagaExtra : 1;
-    items.push({label:'Cargo directivo', monthly: rs.cargoAmt * f});
-  }
-  const jefeInsp = jefeInspeccionAmount(def, idx, profile);
-  if (jefeInsp > 0) items.push({label: JEFE_INSPECCION, monthly: jefeInsp * jefeInspeccionExtraFactor(community, def)});
-  return scaleItems(items, jornadaFactor(profile));
-}
-
-// Compute one community's full breakdown for a given profile.
-// wantItems: when true, also returns an `items` array of itemized monthly concepts
-// (for the "Su nómina" payslip view). This is purely additive read-only reporting —
-// it never changes `annual`, which stays bit-for-bit identical to the validated value.
-function computeCommunity(community, profile, today, wantItems){
-  today = today || new Date();
+// La nómina de una comunidad para un perfil. Es el único sitio donde salen los totales:
+//   mes = suma de lo mensual · paga extra = suma de lo de cada extra · año = 12 meses + 2 extras.
+function computeCommunity(community, profile){
   const def = COMUNIDADES[community];
   if (!def) throw new Error('Unknown community '+community);
   const idx = cuerpoIndex(profile.cuerpo);
@@ -2706,88 +1926,23 @@ function computeCommunity(community, profile, today, wantItems){
       'Dato no disponible en el Excel original (error de fórmula heredado) para esta combinación de tipo de centro y cargo directivo en ' + community + '.';
     return { error: true, message };
   }
-  // Genuine source-workbook quirk (confirmed across every community's Retribuciones block):
-  // the "Cargo directivo" row's IF($C$1=...) formula is present only for columns F..M
-  // (597..511); column N (510-Inspección) has no formula at all (blank => 0). Inspectors
-  // never receive cargo-directivo pay in the original workbook, regardless of C12 selection.
+  // El cuerpo de Inspección no cobra cargo directivo; su jefatura va aparte, más abajo.
   const cargoAmt = (idx === 8) ? 0 : cargoAmtRaw;
-  // Baleares' calc() reads flags.funcionario==='carrera' to gate its seniority-scaled autonomous
-  // complement — a structurally different concept from the national 3-way "Situación Laboral" field
-  // (it means "not an interino/prácticas hire"). Map the new field onto that same boolean: anything
-  // other than Interino/Laboral (i.e. either Clases Pasivas or S.Social) counts as "carrera", exactly
-  // preserving Baleares' previously-validated behavior.
   const flags = buildFlags(profile);
   const sing = resolveSingulares(def, idx, flags.jefeDepartamento, cargoAmt, flags.directorEOEP);
   flags.jefeDepartamento = sing.jefeFlag;
   flags.directorEOEP = sing.eoepFlag;
-  const dEff = sing.sd;
-  const items = wantItems ? [] : undefined;
-  let annual = def.calc(idx, profile.anios, flags, sing.cargoAmt, dEff, def.rules, today, items);
-  const muface = def.salaryData.muface[idx];
-  const clasesPasivas = def.salaryData.clasesPasivas[idx];
-  let mensualBruto, pagaExtraTotal;
-  if (wantItems){
-    {
-      const cargoItem = items.find(it => it.label === 'Cargo directivo');
-      // (2026-10-02) Antes, para Inspección (idx 8) se mostraba en la nómina mensual el cargo directivo del Excel
-      // original (cuya hoja "Nómina mensual" no lo ponía a 0 aunque el total anual sí) — un Inspector con
-      // "Dirección" seleccionado veía +800€/mes que no estaban en su total. Ahora la nómina mensual usa el mismo
-      // importe efectivo que el cálculo anual (0€ para Inspección).
-      // (Skip if the community already set its own displayMonthly.)
-      if (cargoItem && typeof cargoAmtRaw === 'number' && cargoItem.displayMonthly === undefined) cargoItem.displayMonthly = sing.cargoAmt;
-    }
-    // Every item may carry two figures:
-    //  - `monthly`: the concept's true ×12-rate contribution, exactly mirroring what the (already
-    //    validated) annual formula counts at the ordinary/×12 rate. Used ONLY to derive
-    //    pagaExtraTotal below, via the algebraic identity annual = trueOrdinary*12 + pagaExtraTotal*2
-    //    (every community's calc() is structured this way — sometimes combined as *14 when the two
-    //    rates are equal — so this identity always holds exactly).
-    //  - `displayMonthly` (optional, defaults to `monthly`): what's actually shown/used for the
-    //    ordinary "Nómina mensual" total. It only differs from `monthly` for a handful of confirmed
-    //    annual-vs-display divergences (a display row gated differently than the annual formula, or
-    //    a concept the "Nómina mensual" sheet never displays at all) — see the per-item comments.
-    // `extraOnly` items (concepts the annual formula only ever pays via its ×2/paga-extra term, e.g.
-    // Aragón's CEA) are excluded from both sums; their annual weight is picked up automatically by
-    // pagaExtraTotal's subtraction.
-    const trueOrdinary = items.filter(it => !it.extraOnly).reduce((s, it) => s + it.monthly, 0);
-    mensualBruto = items.filter(it => !it.extraOnly).reduce((s, it) => s + (it.displayMonthly !== undefined ? it.displayMonthly : it.monthly), 0);
-    pagaExtraTotal = (annual - trueOrdinary * 12) / 2;
-    // (2026-10-02) Antes, por una omisión de la hoja "Nómina mensual" del Excel original, el cargo directivo se
-    // restaba de la paga extra aunque el total anual lo pagaba 14 veces: la nómina de un mes con paga extra
-    // mostraba el cargo solo una vez. Contrastado con fuente oficial en Andalucía, Asturias, Castilla y León,
-    // Castilla-La Mancha, Extremadura, Galicia, País Vasco y Navarra (el componente singular se cobra en las dos
-    // extras); Aragón lo cobra al 90% y Murcia solo en 12 mensualidades — esos dos lo reflejan ya en su propia
-    // fórmula anual, y el desglose de la paga extra (def.pagaExtraItems / pagaExtraItemsFor) lo itemiza.
-    // A handful of communities have a concept that genuinely contributes to the annual formula's
-    // ×2 term (validated) but has NO corresponding row anywhere in the source "Nómina mensual"
-    // sheet's paga-extra block (confirmed against the sheet dump) — def.pagaExtraAdjust exposes
-    // that known, per-community constant so it can be excluded from the derived total.
-    if (typeof def.pagaExtraAdjust === 'function'){
-      pagaExtraTotal -= def.pagaExtraAdjust(idx, profile.anios, flags, dEff, def.rules);
-    }
-    // A few communities' real "Nómina mensual" paga-extra block is structurally different from the
-    // generic identity above (own reduced rates, own concepts) — def.pagaExtraOverride replaces the
-    // derived total outright with the real formula (confirmed against the source sheet dump), while
-    // `annual` itself (and thus mensualBruto's ordinary-month figure) stays untouched/validated.
-    if (typeof def.pagaExtraOverride === 'function'){
-      pagaExtraTotal = def.pagaExtraOverride(idx, profile.anios, flags, dEff, def.rules);
-    }
-  }
+  let items = def.conceptos(idx, profile.anios, flags, sing.cargoAmt || 0, sing.sd, def.rules)
+    .filter(l => l.monthly || l.extra);
   const jefeInsp = jefeInspeccionAmount(def, idx, profile);
-  if (jefeInsp > 0){
-    const fx = jefeInspeccionExtraFactor(community, def);
-    annual += jefeInsp * 12 + jefeInsp * fx * 2;
-    if (wantItems){
-      mensualBruto += jefeInsp; pagaExtraTotal += jefeInsp * fx;
-      items.push({label: JEFE_INSPECCION, monthly: jefeInsp});
-    }
-  }
+  if (jefeInsp > 0) items.push(linea(JEFE_INSPECCION, jefeInsp, jefeInsp * jefeInspeccionExtraFactor(community, def)));
   const k = jornadaFactor(profile);
-  if (k !== 1){
-    return { annual: annual*k, muface: muface*k, clasesPasivas: clasesPasivas*k, items: scaleItems(items, k),
-      mensualBruto: mensualBruto*k, pagaExtraTotal: pagaExtraTotal*k };
-  }
-  return { annual, muface, clasesPasivas, items, mensualBruto, pagaExtraTotal };
+  items = scaleItems(items, k);
+  const mensualBruto = items.reduce((s, l) => s + l.monthly, 0);
+  const pagaExtraTotal = items.reduce((s, l) => s + l.extra, 0);
+  const annual = mensualBruto * 12 + pagaExtraTotal * 2;
+  return { annual, mensualBruto, pagaExtraTotal, items,
+    muface: def.salaryData.muface[idx] * k, clasesPasivas: def.salaryData.clasesPasivas[idx] * k };
 }
 
 // National MUFACE/Derechos Pasivos/Seguridad Social + IRPF + líquido, uniform across all 18
@@ -2805,7 +1960,7 @@ function computeCommunity(community, profile, today, wantItems){
 //                                               Interino/Laboral
 // "base mensual" reuses the exact same annual/12 base the old binary interino branch already used.
 function computeNational(community, profile, today, wantItems){
-  const r = computeCommunity(community, profile, today, true);
+  const r = computeCommunity(community, profile);
   if (r.error) return r;
   const { annual, muface, clasesPasivas, items, pagaExtraTotal } = r;
   const situ = normSituacion(profile.situacionLaboral);
@@ -2892,8 +2047,8 @@ for (const c of Object.keys(COMUNIDADES)){
 global.SalaryEngine = {
   CUERPOS, CUERPO_ORDER: CUERPOS, CUERPO_SELECT_OPTIONS, CUERPO_ALIASES, CUERPO_598_LABEL, CUERPO_598_SHORT, COMUNIDADES, COMUNIDAD_ORDER, CARGOS, TIPOS,
   CARGO_TABLE, setCargoTable, getCargoAmount, emptyCargoTable,
-  groupOf, cuerpoIndex, computeCommunity, computeNational, computeAll, normSituacion, resolveSingulares, resolveSingularesFor,
-  buildFlags, pagaExtraItemsFor, jornadaFactor, JEFE_INSPECCION,
+  groupOf, cuerpoIndex, computeCommunity, computeNational, computeAll, normSituacion, resolveSingulares,
+  buildFlags, lineasDelMes, lineasDeLaExtra, jornadaFactor, JEFE_INSPECCION,
   GENERIC_DATA, GENERIC_FIELDS, SS_RATES, getOverride, setOverride, setGenericData,
   resolveSalaryData, resolveAllSalaryData, recalcMadridCargoDirectivo, VALORES_IGNORADOS
 };
