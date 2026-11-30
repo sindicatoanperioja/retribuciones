@@ -2,8 +2,16 @@
 
 ## Dónde se escribe cada cosa
 
-- El motor (cifras y cálculo) se escribe solo en `motor/engine.js`.
+- Todo lo de una comunidad está en su ficha, `motor/ccaa/<comunidad>.js`: cargos directivos, sueldos, cálculo, jefe de inspección y lo que enseña «Datos CCAA» (fecha, notas, fuentes, marcos de procedencia, observaciones y dudas).
+- Lo común a todas (datos del Ministerio, plantilla, sumas, cotizaciones) está en `motor/nucleo.js`. `motor/engine.js` solo sirve para cargar el motor desde node.
 - La pantalla se escribe en `index.html`, fuera del bloque marcado `motor:inicio` / `motor:fin`. Ese bloque se genera solo; lo que se edite dentro se pierde.
+- En las observaciones no se copian importes de la ficha: se escribe `{campo.columna}`, por ejemplo `{jefeInspeccion.8} €` o `{sexenio.sin} €`, y la app pone la cifra.
+
+## Subida de enero
+
+1. Los sueldos, trienios y destino comunes se cambian en `GENERIC_DATA` (`nucleo.js`). Las comunidades con cifra propia la tienen en `overrides`, en su ficha.
+2. Después, ficha a ficha: importes, `updated`, fuentes, procedencia y observaciones.
+3. Tras cada ficha, `node motor/montar.js` y revisar que solo cambia esa comunidad antes de aceptar.
 
 ## Cómo se escribe un concepto
 

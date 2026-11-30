@@ -53,6 +53,11 @@ const suma = arr => arr.reduce((s, v) => s + v, 0);
 // ---------- 2. Ningún valor escrito se pierde ----------
 for (const v of (E.VALORES_IGNORADOS || [])) add('Valor-escrito-que-no-se-usa', `${v.community} | ${v.field}`);
 
+for (const [c, f] of Object.entries(E.FICHAS || {})) for (const t of f.observaciones || []) {
+  if (/\{[A-Za-z]+\.\w+\}/.test(E.textoFicha(c, t))) add('Nota-que-cita-un-dato-que-no-existe', `${c} | ${t.slice(0, 120)}`);
+}
+for (const c of CCAA) if (!(E.FICHAS || {})[c]) add('Comunidad-sin-ficha', c);
+
 // ---------- 3. Cada nómina cuadra: año, mes, paga extra y sus líneas ----------
 const SWITCHES_TODOS = { maestroESO: 'SI', tutor: 'SI', jefeDepartamento: 'SI', directorEOEP: 'SI', carreraGeneral: 'SI' };
 const OPCIONES = [
