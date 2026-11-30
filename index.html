@@ -819,6 +819,14 @@ footer.appfoot .app-version{font-weight:600; margin-bottom:0;}
   /* Los 6 atajos de antigüedad caben en una sola fila en la mitad de ancho de un móvil. */
   .anios-chips{gap:3px; flex-wrap:nowrap; justify-content:center;}
   .anios-chips button{min-width:22px; padding:0 3px; font-size:.68rem;}
+  /* "Copiar este caso" y "Empezar de cero": una fila fina. La zona que se puede tocar es más alta que el
+     botón, como en los interruptores. La ayuda fija no ocupa sitio; solo salen los avisos. */
+  .pb-acciones{gap:4px 8px;}
+  .pb-acciones button{position:relative; font-size:.7rem; line-height:1.2; padding:3px 10px;}
+  .pb-acciones button::before{content:''; position:absolute; top:-7px; bottom:-7px; left:0; right:0;}
+  .pb-acciones .hint{flex:0 0 100%; text-align:center; font-size:.7rem;}
+  .pb-acciones .hint.reposo{display:none;}
+  .pb-caso{height:120px; font-size:.75rem; padding:8px 10px;}
 }
 </style>
 </head>
@@ -971,7 +979,7 @@ footer.appfoot .app-version{font-weight:600; margin-bottom:0;}
     <div class="profile-bar-row toggle-row pb-acciones">
       <button type="button" id="btnCopiarCaso">Copiar este caso</button>
       <button type="button" id="btnPerfilNuevo">Empezar de cero</button>
-      <p class="hint" id="perfilAviso" role="status">Tu perfil se recuerda en este navegador.</p>
+      <p class="hint reposo" id="perfilAviso" role="status">Tu perfil se recuerda en este navegador.</p>
     </div>
     <textarea id="perfilCaso" class="pb-caso" rows="9" readonly hidden aria-label="Texto del caso para copiar"></textarea>
     </div>
@@ -1073,7 +1081,7 @@ footer.appfoot .app-version{font-weight:600; margin-bottom:0;}
     <p>Motor de cálculo replicado formula a fórmula desde <code>comparativa.xlsx</code> (hojas <em>Retribuciones</em> y
     <em>Nómina mensual</em>), revisado y corregido comunidad por comunidad contra las tablas oficiales de retribuciones
     2026.</p>
-    <p class="app-version">Versión de la app: 2026.12.01.2</p>
+    <p class="app-version">Versión de la app: 2026.12.01.3</p>
     <p>ANPE La Rioja · <a href="https://www.anperioja.es">www.anperioja.es</a> · rioja@anpe.es</p>
   </footer>
 </div>
@@ -4267,11 +4275,20 @@ let appLista = false;
 /* ---------------------------------------------------------------------------
    Copiar el caso y empezar de cero
 --------------------------------------------------------------------------- */
-const avisoPerfil = texto => { document.getElementById('perfilAviso').textContent = texto; };
+// El aviso se retira solo a los pocos segundos, salvo que pida hacer algo (fijo).
+const AVISO_EN_REPOSO = document.getElementById('perfilAviso').textContent;
+let esperaAviso = null;
+function avisoPerfil(texto, fijo){
+  const p = document.getElementById('perfilAviso');
+  clearTimeout(esperaAviso);
+  p.textContent = texto;
+  p.classList.remove('reposo');
+  if (!fijo) esperaAviso = setTimeout(() => { p.textContent = AVISO_EN_REPOSO; p.classList.add('reposo'); }, 5000);
+}
 document.getElementById('btnCopiarCaso').addEventListener('click', () => {
   const r = E.computeNational(state.comunidadRef, buildProfile(), new Date(), true);
   const caja = document.getElementById('perfilCaso');
-  if (r.error){ avisoPerfil(r.message); return; }
+  if (r.error){ avisoPerfil(r.message, true); return; }
   caja.value = E.textoDelCaso(state, r);
   const hecho = () => { caja.hidden = true; avisoPerfil('Caso copiado. Pégalo en un correo o en un mensaje.'); };
   // Si el navegador no deja copiar solo, se enseña el texto seleccionado.
@@ -4279,7 +4296,7 @@ document.getElementById('btnCopiarCaso').addEventListener('click', () => {
     caja.hidden = false; caja.focus(); caja.select();
     let copiado = false;
     try { copiado = document.execCommand('copy'); } catch(e){ copiado = false; }
-    if (copiado) hecho(); else avisoPerfil('Copia el texto seleccionado.');
+    if (copiado) hecho(); else avisoPerfil('Copia el texto seleccionado.', true);
   };
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(caja.value).then(hecho, aMano);
   else aMano();
