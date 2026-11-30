@@ -102,6 +102,27 @@ for (const [opcion, [valor, duena]] of Object.entries(SOLO_DE)) for (const c of 
   }
 }
 
+// ---------- 4b. El perfil del docente ----------
+{
+  const usadas = new Set(CCAA.flatMap(x => E.opcionesPropias(x)));
+  for (const opcion of Object.keys(SOLO_DE)) if (!usadas.has(opcion)) add('Opción-de-comunidad-sin-dueña', opcion);
+  const casos = [{}];
+  for (const cu of CUERPOS) for (const com of CCAA) casos.push({ cuerpo: cu, comunidadRef: com, anios: 25, irpf: 0.175, jornada: '2/3', situacionLaboral: 'clasesPasivas',
+    cargoDirectivo: E.cargosPosibles(cu)[1], tablaCargo: 'CRA', tipoCentro: 'D', ...SWITCHES_TODOS, pagaExtra: 'SI', islaNoCapitalina: 'SI', vallAran: 'SI', islaBaleares: 'Menorca' });
+  for (const datos of casos) {
+    const p = E.normalizarPerfil(datos);
+    const vuelta = E.decodificarPerfil(E.codificarPerfil(p));
+    const distinto = Object.keys(p).filter(k => p[k] !== (vuelta || {})[k]);
+    if (distinto.length) { add('Un-perfil-no-vuelve-igual-del-enlace', `${p.comunidadRef} | ${short(p.cuerpo)} | ${distinto.join(', ')}`); break; }
+    const r = calc(p.comunidadRef, p, true);
+    if (!r.error && /undefined|NaN|null/.test(E.textoDelCaso(p, r) + E.resumenPerfil(p))) add('Texto-de-caso-con-huecos', `${p.comunidadRef} | ${short(p.cuerpo)}`);
+  }
+  const basura = E.normalizarPerfil({ cuerpo: 'x', anios: 999, irpf: 'mucho', comunidadRef: 'Narnia', cargoDirectivo: 'Rey', tutor: 'quizá' });
+  if (basura.anios !== 50 || basura.comunidadRef !== E.PERFIL_BASE.comunidadRef || basura.cargoDirectivo !== 'Sin cargo' || basura.tutor !== 'NO' || basura.irpf !== E.PERFIL_BASE.irpf)
+    add('Un-perfil-roto-no-se-arregla', JSON.stringify(basura));
+  if (E.decodificarPerfil('hola') !== null || E.decodificarPerfil(null) !== null) add('Un-texto-cualquiera-se-lee-como-perfil', '');
+}
+
 // ---------- 5. Reglas que siempre deben cumplirse ----------
 for (const c of CCAA) for (const cu of CUERPOS) {
   let prev = -1;

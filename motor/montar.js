@@ -11,17 +11,19 @@ const raiz = path.join(__dirname, '..');
 const rutaApp = path.join(raiz, 'index.html');
 const rutaNucleo = path.join(__dirname, 'nucleo.js');
 const carpetaFichas = path.join(__dirname, 'ccaa');
+const rutaPerfil = path.join(__dirname, 'perfil.js');
 const HUECO = '// @fichas\n';
+const HUECO_PERFIL = '// @perfil\n';
 
 const leer = ruta => fs.readFileSync(ruta, 'utf8').replace(/\r\n/g, '\n');
 
-// El motor entero: la parte común con las fichas de las comunidades puestas en su hueco.
+// El motor entero: la parte común con las fichas de las comunidades y el perfil del docente en sus huecos.
 function motorCompleto() {
   const nucleo = leer(rutaNucleo);
-  if (nucleo.split(HUECO).length !== 2) throw new Error('nucleo.js debe tener una sola línea "// @fichas"');
+  for (const hueco of [HUECO, HUECO_PERFIL]) if (nucleo.split(hueco).length !== 2) throw new Error('nucleo.js debe tener una sola línea "' + hueco.trim() + '"');
   const fichas = fs.readdirSync(carpetaFichas).filter(f => f.endsWith('.js')).sort()
     .map(f => leer(path.join(carpetaFichas, f)).replace(/\n+$/, '') + '\n').join('\n');
-  return nucleo.replace(HUECO, () => fichas);
+  return nucleo.replace(HUECO, () => fichas).replace(HUECO_PERFIL, () => leer(rutaPerfil));
 }
 
 // El motor cargado para usarlo desde node.

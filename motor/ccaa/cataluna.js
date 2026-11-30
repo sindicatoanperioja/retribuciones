@@ -88,6 +88,8 @@ COMUNIDADES['Cataluña'].salaryData.jefeInspeccion = soloInspeccion(873.15);  //
 
 // ---- Ficha: lo que se enseña en Datos CCAA ---------------------------------------------------------------
 FICHAS['Cataluña'] = {
+  // Opciones del perfil que solo cuentan en esta comunidad.
+  opcionesPropias: ['vallAran'],
   updated:'2026-11-04', notes:'Complement de millora: 50 €/mes en 14 pagas (Inspección no) · Complemento de cargo de Inspector aparte · Cap de Departament: 93,60€ · Residencia (Vall d\'Aran) con su propio interruptor · Sin complemento autonómico ni carrera profesional/productividad · Adicional Maestro ESO ("1r Cicle d\'ESO") en la extra.',
       fuentes: [
         {label:'Departament d\'Educació i Formació Professional — Taules de retribució', url:'https://educacio.gencat.cat/ca/arees-actuacio/professors/retribucions/taules-retribucio/'},

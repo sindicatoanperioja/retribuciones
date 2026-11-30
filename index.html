@@ -362,6 +362,9 @@ label[for^="sw-"]{cursor:pointer;}
   padding:6px 14px; border:1.5px solid var(--cielo); border-radius:18px; background:var(--surface);
 }
 .pb-group-fields{display:flex; flex-wrap:nowrap; gap:12px; align-items:flex-end;}
+.pb-acciones{align-items:center;}
+.pb-acciones .hint{margin:0;}
+.pb-caso{width:100%; max-width:640px; align-self:center; font:inherit; font-size:.85rem; padding:10px 14px; border-radius:14px; border:1.5px solid var(--cielo); background:var(--surface); color:var(--ink);}
 .pb-cargo{width:170px;}
 .pb-tipocentro{width:130px;}
 .pb-comunidad{width:180px;}
@@ -965,6 +968,12 @@ footer.appfoot .app-version{font-weight:600; margin-bottom:0;}
         <button type="button" class="switch" role="switch" aria-checked="false" id="sw-pagaExtra" data-toggle="pagaExtra" data-val="NO"><span class="switch-thumb"></span></button>
       </div>
     </div>
+    <div class="profile-bar-row toggle-row pb-acciones">
+      <button type="button" id="btnCopiarCaso">Copiar este caso</button>
+      <button type="button" id="btnPerfilNuevo">Empezar de cero</button>
+      <p class="hint" id="perfilAviso" role="status">Tu perfil se recuerda en este navegador.</p>
+    </div>
+    <textarea id="perfilCaso" class="pb-caso" rows="9" readonly hidden aria-label="Texto del caso para copiar"></textarea>
     </div>
   </div>
 
@@ -1064,7 +1073,7 @@ footer.appfoot .app-version{font-weight:600; margin-bottom:0;}
     <p>Motor de cálculo replicado formula a fórmula desde <code>comparativa.xlsx</code> (hojas <em>Retribuciones</em> y
     <em>Nómina mensual</em>), revisado y corregido comunidad por comunidad contra las tablas oficiales de retribuciones
     2026.</p>
-    <p class="app-version">Versión de la app: 2026.12.01</p>
+    <p class="app-version">Versión de la app: 2026.12.01.2</p>
     <p>ANPE La Rioja · <a href="https://www.anperioja.es">www.anperioja.es</a> · rioja@anpe.es</p>
   </footer>
 </div>
@@ -1341,9 +1350,12 @@ function textoFicha(community, texto){
   return String(texto).replace(/\{([A-Za-z]+)\.(\w+)\}/g, (todo, campo, columna) => {
     const v = datos[campo] ? datos[campo][columna] : undefined;
     if (typeof v !== 'number') return todo;
-    const [entero, decimales] = v.toFixed(2).split('.');
-    return entero.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + decimales;
+    return importeEnTexto(v);
   });
+}
+function importeEnTexto(v){
+  const [entero, decimales] = v.toFixed(2).split('.');
+  return entero.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + decimales;
 }
 function resolveSalaryData(community){
   const def = COMUNIDADES[community];
@@ -1825,6 +1837,8 @@ COMUNIDADES['Baleares (Islas)'].salaryData.jefeInspeccion = soloInspeccion(0);  
 
 // ---- Ficha: lo que se enseña en Datos CCAA ---------------------------------------------------------------
 FICHAS['Baleares (Islas)'] = {
+  // Opciones del perfil que solo cuentan en esta comunidad.
+  opcionesPropias: ['islaBaleares'],
   updated:'2026-10-01', notes:'Autonómico escalonado por años como funcionario (sin ningún año, importe fijo) · Residencia: base por isla/grupo + cobertura donde aplica (Menorca/Eivissa/Formentera) · Carrera profesional en tramos 1º/2º (distinto para Inspección) · Complemento de cargo de Inspector aparte · Adicional Maestro ESO en la extra · No modelado: ATD, Complement de penositat/perillositat/toxicitat · Cargo directivo actualizado al incremento vigente desde el 25/05/2026 (antes, tabla anterior sin actualizar).',
       fuentes: [
         {label:'Govern de les Illes Balears — Taules retributives 2026 (intranet CAIB)', url:'https://intranet.caib.es/sites/nominadelprofessorat/ca/l/taules_retributives_2026/?mcont=181557'}
@@ -1934,6 +1948,8 @@ COMUNIDADES['Canarias'].jefeInspeccionExtra = 0.8919;
 
 // ---- Ficha: lo que se enseña en Datos CCAA ---------------------------------------------------------------
 FICHAS['Canarias'] = {
+  // Opciones del perfil que solo cuentan en esta comunidad.
+  opcionesPropias: ['islaNoCapitalina'],
   updated:'2026-10-01', notes:'Destino y específico propios (no el genérico) · Sexenio: tabla reducida en la paga extra · Inspección: específico propio, muy superior, sin complemento de cargo aparte · Residencia: trienios distintos isla capitalina/no capitalina · J. Estudios Adjunto varía por tamaño de centro, solo existe en Secundaria tipos A-D (no hay tipos E/F ahí).',
       fuentes: [
         {label:'BOC — Decreto 52/2009, jefaturas de la Inspección de Educación (art. 7 y disposición transitoria primera)', url:'https://www.gobiernodecanarias.org/boc/2009/097/003.html'},
@@ -2371,6 +2387,8 @@ COMUNIDADES['Cataluña'].salaryData.jefeInspeccion = soloInspeccion(873.15);  //
 
 // ---- Ficha: lo que se enseña en Datos CCAA ---------------------------------------------------------------
 FICHAS['Cataluña'] = {
+  // Opciones del perfil que solo cuentan en esta comunidad.
+  opcionesPropias: ['vallAran'],
   updated:'2026-11-04', notes:'Complement de millora: 50 €/mes en 14 pagas (Inspección no) · Complemento de cargo de Inspector aparte · Cap de Departament: 93,60€ · Residencia (Vall d\'Aran) con su propio interruptor · Sin complemento autonómico ni carrera profesional/productividad · Adicional Maestro ESO ("1r Cicle d\'ESO") en la extra.',
       fuentes: [
         {label:'Departament d\'Educació i Formació Professional — Taules de retribució', url:'https://educacio.gencat.cat/ca/arees-actuacio/professors/retribucions/taules-retribucio/'},
@@ -3548,14 +3566,10 @@ function scaleItems(items, k){
 // Baleares' calc() reads flags.funcionario==='carrera' to gate its seniority-scaled autonomous
 // complement — a structurally different concept from the national 3-way "Situación Laboral" field
 // (it means "not an interino/prácticas hire"). Anything other than Interino/Laboral counts as "carrera".
-function buildFlags(profile){
-  const situFlag = normSituacion(profile.situacionLaboral);
-  // Inspección (idx 8) no puede ser tutor/a, jefe/a de departamento, director/a de EOEP ni maestro/a de 1º-2º
-  // de ESO: esos interruptores no le suman nada (antes, en comunidades sin complemento de cargo de Inspector
-  // como Asturias o Murcia, un Inspector con "Jefe de departamento" activado cobraba +83€/+148€ al mes).
-  if (cuerpoIndex(profile.cuerpo) === 8){
-    profile = Object.assign({}, profile, { tutor:'NO', jefeDepartamento:'NO', directorEOEP:'NO', maestroESO:'NO' });
-  }
+function buildFlags(perfil, community){
+  const situFlag = normSituacion(perfil.situacionLaboral);
+  // Las opciones de otra comunidad, y las de docente en Inspección, no cuentan (ver perfil.js).
+  const profile = perfilEnComunidad(perfil, community);
   return {
     maestroESO: profile.maestroESO, tutor: profile.tutor,
     islaNoCapitalina: profile.islaNoCapitalina, funcionario: situFlag === 'interino' ? 'interino' : 'carrera',
@@ -3583,7 +3597,7 @@ function computeCommunity(community, profile){
   }
   // El cuerpo de Inspección no cobra cargo directivo; su jefatura va aparte, más abajo.
   const cargoAmt = (idx === 8) ? 0 : cargoAmtRaw;
-  const flags = buildFlags(profile);
+  const flags = buildFlags(profile, community);
   const sing = resolveSingulares(def, idx, flags.jefeDepartamento, cargoAmt, flags.directorEOEP);
   flags.jefeDepartamento = sing.jefeFlag;
   flags.directorEOEP = sing.eoepFlag;
@@ -3674,13 +3688,155 @@ function computeAll(profile, today, wantItems){
 // ---------- JEFE DE INSPECCIÓN ----------
 // Incremento mensual (14 pagas) sobre el inspector sin cargo, por comunidad. 0 = sin importe documentado.
 
+// ============================================================================
+// EL PERFIL DEL DOCENTE
+// Todo lo que se elige en "Situación profesional" está definido aquí: valores de partida, valores
+// válidos, qué opciones cuentan en cada caso y cómo se escribe un perfil para guardarlo, enviarlo en un
+// enlace o contarlo en un texto. Cada comunidad declara en su ficha sus opciones propias
+// (`opcionesPropias`: isla, Vall d'Aran); en las demás comunidades no cuentan.
+// ============================================================================
+const PERFIL_BASE = Object.freeze({
+  cuerpo: '590-Profesores Enseñanza Secundaria', situacionLaboral: 'interino', jornada: 'completa', anios: 12, irpf: 0.215,
+  comunidadRef: 'La Rioja', cargoDirectivo: 'Sin cargo', tablaCargo: 'A1', tipoCentro: 'A',
+  carreraGeneral: 'NO', jefeDepartamento: 'NO', tutor: 'NO', maestroESO: 'NO', directorEOEP: 'NO', pagaExtra: 'NO',
+  islaNoCapitalina: 'NO', islaBaleares: 'Mallorca', vallAran: 'NO'
+});
+const SITUACIONES = { clasesPasivas: 'Funcionario Clases Pasivas', ssocial: 'Funcionario Seguridad Social', interino: 'Interino o Laboral' };
+const TABLAS_CARGO = { A2: 'CEIP (Infantil/Primaria)', A1: 'IES (Secundaria)', CRA: 'CRA (Colegios Rurales Agrupados)' };
+// Interruptores, en el orden en que se cuentan, con su nombre en pantalla.
+const INTERRUPTORES = {
+  carreraGeneral: 'Carrera profesional', jefeDepartamento: 'Jefe de departamento', tutor: 'Tutor', maestroESO: 'Maestro ESO',
+  directorEOEP: 'Director de EOEP', islaNoCapitalina: 'Isla no capitalina', vallAran: "Vall d'Aran", pagaExtra: 'Mes con paga extra'
+};
+// El cuerpo de Inspección no cobra estos complementos de docente.
+const SOLO_DOCENTES = ['jefeDepartamento', 'tutor', 'maestroESO', 'directorEOEP'];
+// Valor que tiene una opción propia donde no cuenta.
+const OPCIONES_DE_COMUNIDAD = { islaNoCapitalina: 'NO', islaBaleares: 'Mallorca', vallAran: 'NO' };
+
+function opcionesPropias(comunidad){ return (FICHAS[comunidad] || {}).opcionesPropias || []; }
+function cargosPosibles(cuerpo){ return cuerpoIndex(cuerpo) === 8 ? ['Sin cargo', JEFE_INSPECCION] : CARGOS; }
+function islasPosibles(){ return Object.keys(COMUNIDADES['Baleares (Islas)'].rules.residencia); }
+
+// El perfil que vale para calcular en una comunidad: sin las opciones que allí no cuentan.
+function perfilEnComunidad(perfil, comunidad){
+  const p = Object.assign({}, perfil);
+  const propias = opcionesPropias(comunidad);
+  for (const [opcion, neutro] of Object.entries(OPCIONES_DE_COMUNIDAD)) if (!propias.includes(opcion)) p[opcion] = neutro;
+  if (cuerpoIndex(p.cuerpo) === 8) for (const opcion of SOLO_DOCENTES) p[opcion] = 'NO';
+  return p;
+}
+
+// Un perfil completo y válido a partir de cualquier cosa (lo guardado, un enlace): lo que falta o no vale
+// toma el valor de partida.
+function normalizarPerfil(datos){
+  const d = datos || {};
+  const p = Object.assign({}, PERFIL_BASE);
+  const elegir = (campo, validos) => { if (validos.includes(d[campo])) p[campo] = d[campo]; };
+  elegir('cuerpo', CUERPO_SELECT_OPTIONS);
+  elegir('situacionLaboral', Object.keys(SITUACIONES));
+  elegir('jornada', Object.keys(JORNADA_FACTOR));
+  elegir('comunidadRef', COMUNIDAD_ORDER);
+  elegir('tablaCargo', Object.keys(TABLAS_CARGO));
+  elegir('tipoCentro', TIPOS);
+  elegir('islaBaleares', islasPosibles());
+  for (const campo of Object.keys(INTERRUPTORES)) elegir(campo, ['SI', 'NO']);
+  const numero = (campo, min, max, entero) => {
+    const v = d[campo];
+    if (typeof v === 'number' && isFinite(v)) p[campo] = Math.min(max, Math.max(min, entero ? Math.round(v) : v));
+  };
+  numero('anios', 0, 50, true);
+  numero('irpf', 0, 0.6, false);
+  p.cargoDirectivo = cargosPosibles(p.cuerpo).includes(d.cargoDirectivo) ? d.cargoDirectivo : 'Sin cargo';
+  return p;
+}
+
+// ---- Escribir y leer un perfil en una línea ("com=la-rioja&cu=590&anios=12&jefe=1") ----------------
+const CLAVES_ENLACE = {
+  situacionLaboral: 'sit', jornada: 'jornada', irpf: 'irpf', cargoDirectivo: 'cargo', tablaCargo: 'tabla', tipoCentro: 'centro',
+  islaBaleares: 'isla', carreraGeneral: 'carrera', jefeDepartamento: 'jefe', tutor: 'tutor', maestroESO: 'eso', directorEOEP: 'eoep',
+  pagaExtra: 'extra', islaNoCapitalina: 'nocap', vallAran: 'aran'
+};
+function slugPerfil(texto){
+  return String(texto).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+const codigoCuerpo = cuerpo => String(cuerpo).split('-')[0];
+
+function codificarPerfil(perfil){
+  const p = normalizarPerfil(perfil);
+  const q = new URLSearchParams({ com: slugPerfil(p.comunidadRef), cu: codigoCuerpo(p.cuerpo), anios: String(p.anios) });
+  for (const [campo, clave] of Object.entries(CLAVES_ENLACE)){
+    if (p[campo] === PERFIL_BASE[campo]) continue;
+    q.set(clave, campo in INTERRUPTORES ? (p[campo] === 'SI' ? '1' : '0') : campo === 'cargoDirectivo' ? slugPerfil(p[campo]) : String(p[campo]));
+  }
+  return q.toString();
+}
+// Devuelve null si el texto no es un perfil.
+function decodificarPerfil(texto){
+  const q = new URLSearchParams(String(texto || ''));
+  if (!q.has('com') && !q.has('cu')) return null;
+  const d = {
+    comunidadRef: COMUNIDAD_ORDER.find(c => slugPerfil(c) === q.get('com')),
+    cuerpo: CUERPO_SELECT_OPTIONS.find(c => codigoCuerpo(c) === q.get('cu'))
+  };
+  if (q.has('anios') && q.get('anios') !== '') d.anios = Number(q.get('anios'));
+  for (const [campo, clave] of Object.entries(CLAVES_ENLACE)){
+    if (!q.has(clave)) continue;
+    const v = q.get(clave);
+    if (campo in INTERRUPTORES) d[campo] = v === '1' ? 'SI' : 'NO';
+    else if (campo === 'irpf') d[campo] = Number(v);
+    else if (campo === 'cargoDirectivo') d[campo] = CARGOS.concat(JEFE_INSPECCION).find(c => slugPerfil(c) === v);
+    else d[campo] = v;
+  }
+  return normalizarPerfil(d);
+}
+
+// ---- Contar un perfil con palabras -------------------------------------------------------------------
+// Las opciones activadas que de verdad cuentan en la comunidad y el cuerpo elegidos.
+function opcionesActivas(perfil){
+  const p = perfilEnComunidad(perfil, perfil.comunidadRef);
+  const lista = Object.entries(INTERRUPTORES).filter(([campo]) => p[campo] === 'SI').map(([, nombre]) => nombre);
+  if (opcionesPropias(p.comunidadRef).includes('islaBaleares')) lista.push(p.islaBaleares);
+  return lista;
+}
+// Una línea corta para la barra de perfil plegada.
+function resumenPerfil(perfil){
+  const partes = [perfil.comunidadRef, codigoCuerpo(perfil.cuerpo), `${perfil.anios} años`];
+  if (perfil.jornada !== 'completa') partes.push(`jornada ${perfil.jornada}`);
+  if (perfil.cargoDirectivo !== 'Sin cargo') partes.push(perfil.cargoDirectivo);
+  const activas = opcionesActivas(perfil);
+  if (activas.length) partes.push(activas.join(', '));
+  return partes.join(' · ');
+}
+// El caso entero en texto, para pegarlo en un correo. `r` es el resultado de computeNational.
+function textoDelCaso(perfil, r){
+  const p = normalizarPerfil(perfil);
+  const euros = v => importeEnTexto(v) + ' €';
+  const filas = [
+    `Nómina estimada en ${p.comunidadRef}`,
+    `${p.cuerpo}, ${p.anios} años de servicio, ${SITUACIONES[p.situacionLaboral]}` + (p.jornada !== 'completa' ? `, jornada ${p.jornada}` : '')
+  ];
+  const extras = [];
+  if (p.cargoDirectivo !== 'Sin cargo') extras.push(p.cargoDirectivo
+    + (p.cargoDirectivo === JEFE_INSPECCION ? '' : ` (${TABLAS_CARGO[p.tablaCargo]}, tamaño ${p.tipoCentro})`));
+  extras.push(...opcionesActivas(p));
+  if (extras.length) filas.push(extras.join(', '));
+  filas.push('',
+    `Bruto anual: ${euros(r.annual)}`,
+    `Bruto ${p.pagaExtra === 'SI' ? 'del mes con paga extra' : 'mensual'}: ${euros(r.mensualBruto)}`,
+    `Líquido estimado de ese mes, con un ${String(+(p.irpf * 100).toFixed(2)).replace('.', ',')} % de IRPF: ${euros(r.liquido)}`,
+    '', 'Cálculo orientativo de ANPE La Rioja con las tablas de 2026.');
+  return filas.join('\n');
+}
+
 global.SalaryEngine = {
   CUERPOS, CUERPO_ORDER: CUERPOS, CUERPO_SELECT_OPTIONS, CUERPO_ALIASES, CUERPO_598_LABEL, CUERPO_598_SHORT, COMUNIDADES, COMUNIDAD_ORDER, CARGOS, TIPOS,
   CARGO_TABLE, setCargoTable, getCargoAmount, emptyCargoTable,
   groupOf, cuerpoIndex, computeCommunity, computeNational, computeAll, normSituacion, resolveSingulares,
   buildFlags, lineasDelMes, lineasDeLaExtra, jornadaFactor, JEFE_INSPECCION,
   GENERIC_DATA, GENERIC_FIELDS, SS_RATES, getOverride, setOverride, setGenericData,
-  resolveSalaryData, resolveAllSalaryData, recalcMadridCargoDirectivo, VALORES_IGNORADOS, FICHAS, textoFicha
+  resolveSalaryData, resolveAllSalaryData, recalcMadridCargoDirectivo, VALORES_IGNORADOS, FICHAS, textoFicha,
+  PERFIL_BASE, SITUACIONES, TABLAS_CARGO, INTERRUPTORES, opcionesPropias, cargosPosibles, islasPosibles, perfilEnComunidad,
+  normalizarPerfil, codificarPerfil, decodificarPerfil, resumenPerfil, textoDelCaso
 };
 if (typeof module !== 'undefined') module.exports = global.SalaryEngine;
 
@@ -3840,19 +3996,25 @@ const SEXENIO_SIN_LABEL_OVERRIDE = porComunidad('etiquetaSinSexenio');
 /* ---------------------------------------------------------------------------
    State
 --------------------------------------------------------------------------- */
-const SITUACION_LABELS = {
-  clasesPasivas: 'Funcionario Clases Pasivas', ssocial: 'Funcionario Seguridad Social', interino: 'Interino o Laboral'
-};
-const state = {
-  cuerpo: '590-Profesores Enseñanza Secundaria', situacionLaboral:'interino', jornada:'completa', anios:12, maestroESO:'NO', pagaExtra:'NO',
-  islaNoCapitalina:'NO', islaBaleares:'Mallorca', vallAran:'NO', tutor:'NO', cargoDirectivo:'Sin cargo',
-  tipoCentro:'A', comunidadRef:'La Rioja', irpf:0.215, jefeDepartamento:'NO', directorEOEP:'NO', tablaCargo:'A1',
-  carreraGeneral:'NO',
-  // Comunidades elegidas para comparar en "Compara Nómina" en móvil (2026-09-22, a petición del
-  // usuario): en escritorio no se usa, se siguen mostrando las 18. Arranca solo con la comunidad de
-  // referencia; el propio selector de casillas invita a añadir 1-2 más.
-  comparaPicker: ['La Rioja']
-};
+const SITUACION_LABELS = E.SITUACIONES;
+// El perfil con el que arranca la app: el del enlace, si trae uno; si no, el último que se usó en este
+// navegador; si no, el de partida. Qué vale y qué no lo decide el motor (motor/perfil.js).
+const CLAVE_PERFIL = 'anpe-retribuciones-perfil';
+function perfilDelEnlace(){
+  const m = /[#&]perfil=([^#]+)/.exec(window.location.hash || '');
+  if (!m) return null;
+  try { return E.decodificarPerfil(decodeURIComponent(m[1])); } catch(e){ return null; }
+}
+function perfilGuardado(){
+  try { return E.decodificarPerfil(window.localStorage.getItem(CLAVE_PERFIL)); } catch(e){ return null; }
+}
+function guardarPerfil(){
+  try { window.localStorage.setItem(CLAVE_PERFIL, E.codificarPerfil(state)); } catch(e){ /* sin almacenamiento: no se recuerda */ }
+}
+const enlace = perfilDelEnlace();
+const inicial = enlace || perfilGuardado() || E.normalizarPerfil();
+// comparaPicker: comunidades elegidas en "Compara Nómina" en móvil (en escritorio se muestran las 18).
+const state = Object.assign({}, inicial, { comparaPicker: [inicial.comunidadRef] });
 let chartInstance = null;
 let fixedProfilesChartInstance = null;
 let sortKey = 'annual', sortDir = -1;
@@ -3870,8 +4032,7 @@ fillSelect(document.getElementById('f-cargo'), E.CARGOS);
 // estudios ni tamaño de centro. Para el resto de cuerpos, la lista de siempre.
 function syncCargoOptions(){
   const sel = document.getElementById('f-cargo');
-  const insp = E.cuerpoIndex(state.cuerpo) === 8;
-  const wanted = insp ? ['Sin cargo', E.JEFE_INSPECCION] : E.CARGOS;
+  const wanted = E.cargosPosibles(state.cuerpo);
   if (!wanted.includes(state.cargoDirectivo)) state.cargoDirectivo = 'Sin cargo';
   const have = Array.from(sel.options).map(o => o.value).join('|');
   if (have !== wanted.join('|')) fillSelect(sel, wanted);
@@ -3880,11 +4041,7 @@ function syncCargoOptions(){
 // "Tabla de centro": lets the user pick which cargo-directivo table (CEIP/IES/CRA) is used — e.g.
 // a Maestro trabajando en un IES, o cualquier cuerpo trabajando en un CRA. No hay opción automática
 // (2026-09-20, a petición del usuario): siempre exige una elección explícita.
-const TABLA_CARGO_OPTIONS = [
-  {value:'A2', label:'CEIP (Infantil/Primaria)'},
-  {value:'A1', label:'IES (Secundaria)'},
-  {value:'CRA', label:'CRA (Colegios Rurales Agrupados)'},
-];
+const TABLA_CARGO_OPTIONS = Object.entries(E.TABLAS_CARGO).map(([value, label]) => ({ value, label }));
 {
   const sel = document.getElementById('f-tablaCargo');
   sel.innerHTML = TABLA_CARGO_OPTIONS.map(o => `<option value="${o.value}">${o.label}</option>`).join('');
@@ -3892,14 +4049,21 @@ const TABLA_CARGO_OPTIONS = [
 // Alphabetical for this dropdown only (readability) — E.COMUNIDAD_ORDER itself stays untouched,
 // since tables/rankings/admin sidebar elsewhere rely on its original order.
 fillSelect(document.getElementById('f-comunidad-ref'), E.COMUNIDAD_ORDER.toSorted((a,b)=>a.localeCompare(b,'es')));
-document.getElementById('f-cuerpo').value = state.cuerpo;
-document.getElementById('f-tablaCargo').value = state.tablaCargo;
-document.getElementById('f-situacion').value = state.situacionLaboral;
-document.getElementById('f-jornada').value = state.jornada;
-document.getElementById('f-comunidad-ref').value = state.comunidadRef;
-document.getElementById('f-anios').value = state.anios;
-document.querySelectorAll('#aniosChips button').forEach(b => b.classList.toggle('active', +b.dataset.v === state.anios));
-document.getElementById('f-irpf').value = state.irpf * 100;
+// Pone todos los controles del formulario de acuerdo con el perfil.
+function sincronizarFormulario(){
+  [['f-cuerpo','cuerpo'], ['f-situacion','situacionLaboral'], ['f-jornada','jornada'], ['f-comunidad-ref','comunidadRef'],
+   ['f-tablaCargo','tablaCargo'], ['f-tipoCentro','tipoCentro'], ['f-isla','islaBaleares']]
+    .forEach(([id, campo]) => { document.getElementById(id).value = state[campo]; });
+  syncCargoOptions();
+  document.getElementById('f-anios').value = state.anios;
+  document.querySelectorAll('#aniosChips button').forEach(b => b.classList.toggle('active', +b.dataset.v === state.anios));
+  document.getElementById('f-irpf').value = +(state.irpf * 100).toFixed(2);
+  document.querySelectorAll('.switch[data-toggle]').forEach(sw => {
+    sw.dataset.val = state[sw.dataset.toggle];
+    sw.setAttribute('aria-checked', state[sw.dataset.toggle] === 'SI' ? 'true' : 'false');
+  });
+}
+sincronizarFormulario();
 
 /* ---------------------------------------------------------------------------
    Tab 1 conditional fields: "Tipo de centro" only shows when a cargo directivo
@@ -3921,14 +4085,12 @@ function updateConditionalFields(){
     jefeHint.hidden = !sinImporte;
     jefeHint.textContent = sinImporte ? 'Sin complemento propio para este cargo en esta comunidad.' : '';
   }
-  const grpIslaBaleares = document.getElementById('grp-islaBaleares');
-  if (grpIslaBaleares) grpIslaBaleares.style.display = (state.comunidadRef === 'Baleares (Islas)') ? '' : 'none';
-  const grpIslaNoCapitalina = document.getElementById('grp-islaNoCapitalina');
-  // El interruptor de isla no capitalina es solo de Canarias. Baleares usa su selector de isla.
-  if (grpIslaNoCapitalina) grpIslaNoCapitalina.style.display =
-    (state.comunidadRef === 'Canarias') ? '' : 'none';
-  const grpVallAran = document.getElementById('grp-vallAran');
-  if (grpVallAran) grpVallAran.style.display = (state.comunidadRef === 'Cataluña') ? '' : 'none';
+  // Cada comunidad declara sus opciones propias en su ficha.
+  const propias = E.opcionesPropias(state.comunidadRef);
+  [['grp-islaBaleares','islaBaleares'], ['grp-islaNoCapitalina','islaNoCapitalina'], ['grp-vallAran','vallAran']].forEach(([id, opcion]) => {
+    const grupo = document.getElementById(id);
+    if (grupo) grupo.style.display = propias.includes(opcion) ? '' : 'none';
+  });
 }
 
 document.getElementById('f-situacion').addEventListener('change', e => { state.situacionLaboral = e.target.value; recompute(); });
@@ -4020,19 +4182,7 @@ function collapseProfileBar(){
 }
 function updateProfileBarSummary(){
   const el = document.getElementById('profileBarSummary');
-  if (!el) return;
-  const cuerpoLabel = (document.getElementById('f-cuerpo').selectedOptions[0] || {}).textContent || '';
-  const cuerpoCode = cuerpoLabel.split('-')[0] || cuerpoLabel;
-  // Interruptores activos (Tutor, Carrera profesional...) en el resumen (2026-09-23, a petición del
-  // usuario, "si hay algún check puesto, ponlo en el resumen de perfil"): plegado, antes no había
-  // forma de saber si Tutor o Carrera profesional estaban activados sin desplegar el formulario.
-  const activeSwitches = Array.from(document.querySelectorAll('#profileBarBody .switch[data-val="SI"]'))
-    .map(sw => sw.previousElementSibling && sw.previousElementSibling.tagName === 'LABEL' ? sw.previousElementSibling.textContent.trim() : '')
-    .filter(Boolean);
-  const parts = [state.comunidadRef, cuerpoCode, `${state.anios} años`];
-  if (state.jornada !== 'completa') parts.push(`jornada ${state.jornada}`);
-  if (activeSwitches.length) parts.push(activeSwitches.join(', '));
-  el.textContent = parts.join(' · ');
+  if (el) el.textContent = E.resumenPerfil(state);
 }
 
 /* ---------------------------------------------------------------------------
@@ -4094,15 +4244,10 @@ const fmtRate = frac => (frac*100).toLocaleString('es-ES',{minimumFractionDigits
 --------------------------------------------------------------------------- */
 let lastResults = null;
 
-// Assembles the engine profile from the shared UI `state`.
+// El perfil que se le pasa al motor: lo elegido, sin lo que es solo de pantalla.
 function buildProfile(){
-  return {
-    cuerpo: state.cuerpo, situacionLaboral: state.situacionLaboral, jornada: state.jornada, anios: state.anios,
-    maestroESO: state.maestroESO, pagaExtra: state.pagaExtra, islaNoCapitalina: state.islaNoCapitalina,
-    islaBaleares: state.islaBaleares, vallAran: state.vallAran, tutor: state.tutor, cargoDirectivo: state.cargoDirectivo,
-    tipoCentro: state.tipoCentro, irpf: state.irpf, jefeDepartamento: state.jefeDepartamento,
-    directorEOEP: state.directorEOEP, tablaCargo: state.tablaCargo, carreraGeneral: state.carreraGeneral
-  };
+  const { comparaPicker, comunidadRef, ...perfil } = state;
+  return perfil;
 }
 
 function recompute(){
@@ -4114,7 +4259,38 @@ function recompute(){
   renderNomina();
   renderAnalisis();
   renderComparaNomina();
+  if (appLista) guardarPerfil();
 }
+// Hasta que arranca del todo no se guarda: abrir un enlace no pisa tu perfil mientras no cambies nada.
+let appLista = false;
+
+/* ---------------------------------------------------------------------------
+   Copiar el caso y empezar de cero
+--------------------------------------------------------------------------- */
+const avisoPerfil = texto => { document.getElementById('perfilAviso').textContent = texto; };
+document.getElementById('btnCopiarCaso').addEventListener('click', () => {
+  const r = E.computeNational(state.comunidadRef, buildProfile(), new Date(), true);
+  const caja = document.getElementById('perfilCaso');
+  if (r.error){ avisoPerfil(r.message); return; }
+  caja.value = E.textoDelCaso(state, r);
+  const hecho = () => { caja.hidden = true; avisoPerfil('Caso copiado. Pégalo en un correo o en un mensaje.'); };
+  // Si el navegador no deja copiar solo, se enseña el texto seleccionado.
+  const aMano = () => {
+    caja.hidden = false; caja.focus(); caja.select();
+    let copiado = false;
+    try { copiado = document.execCommand('copy'); } catch(e){ copiado = false; }
+    if (copiado) hecho(); else avisoPerfil('Copia el texto seleccionado.');
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(caja.value).then(hecho, aMano);
+  else aMano();
+});
+document.getElementById('btnPerfilNuevo').addEventListener('click', () => {
+  Object.assign(state, E.normalizarPerfil(), { comparaPicker: [E.PERFIL_BASE.comunidadRef] });
+  sincronizarFormulario();
+  recompute();
+  document.getElementById('perfilCaso').hidden = true;
+  avisoPerfil('Perfil de partida.');
+});
 
 function renderResultados(){
   const rows = E.COMUNIDAD_ORDER.map(c => {
@@ -4529,41 +4705,35 @@ function annualByComunidad(profile){
 // `tablaCargo` se deja sin definir a propósito en los 5 (en vez de copiar el "A1" del formulario
 // interactivo): así resuelve sola a la tabla que le toca por cuerpo (CEIP para Maestro, IES para
 // Secundaria...) en vez de forzar la del formulario, que no pinta nada aquí.
+// Un perfil fijo parte del de partida y solo dice lo que cambia. La tabla de cargos queda sin elegir para
+// que cada cuerpo use la suya.
+const perfilFijo = datos => Object.assign(E.normalizarPerfil(datos), { tablaCargo: undefined });
 const FIXED_PROFILES = [
   {
     id:'maestro-0', title:'Maestro novel',
     desc:'597-Maestros · 0 años · sin complementos',
-    profile:{ cuerpo:'597-Maestros', situacionLaboral:'ssocial', anios:0, maestroESO:'NO', tutor:'NO',
-      jefeDepartamento:'NO', carreraGeneral:'NO', cargoDirectivo:'Sin cargo', tipoCentro:'A',
-      islaNoCapitalina:'NO', islaBaleares:'Mallorca', vallAran:'NO', pagaExtra:'NO', irpf:0.19 },
+    profile:perfilFijo({ cuerpo:'597-Maestros', situacionLaboral:'ssocial', anios:0, irpf:0.19 }),
   },
   {
     id:'pessfp-598', title:'Profesor especialista FP (598)',
     desc:`${E.CUERPO_598_LABEL} · 8 años`,
-    profile:{ cuerpo:E.CUERPO_598_LABEL, situacionLaboral:'interino', anios:8, maestroESO:'NO', tutor:'NO',
-      jefeDepartamento:'NO', carreraGeneral:'NO', cargoDirectivo:'Sin cargo', tipoCentro:'A',
-      islaNoCapitalina:'NO', islaBaleares:'Mallorca', vallAran:'NO', pagaExtra:'NO', irpf:0.19 },
+    profile:perfilFijo({ cuerpo:E.CUERPO_598_LABEL, situacionLaboral:'interino', anios:8, irpf:0.19 }),
   },
   {
     id:'secundaria-carrera', title:'Secundaria con carrera profesional',
     desc:'590-Profesores Enseñanza Secundaria · 12 años · Carrera profesional',
-    profile:{ cuerpo:'590-Profesores Enseñanza Secundaria', situacionLaboral:'clasesPasivas', anios:12,
-      maestroESO:'NO', tutor:'NO', jefeDepartamento:'NO', carreraGeneral:'SI', cargoDirectivo:'Sin cargo',
-      tipoCentro:'A', islaNoCapitalina:'NO', islaBaleares:'Mallorca', vallAran:'NO', pagaExtra:'NO', irpf:0.19 },
+    profile:perfilFijo({ cuerpo:'590-Profesores Enseñanza Secundaria', situacionLaboral:'clasesPasivas', anios:12,
+      carreraGeneral:'SI', irpf:0.19 }),
   },
   {
     id:'maestro-director', title:'Maestro, Director de centro (tamaño A)',
     desc:'597-Maestros · 20 años · Dirección, centro tamaño A · Carrera profesional',
-    profile:{ cuerpo:'597-Maestros', situacionLaboral:'clasesPasivas', anios:20, maestroESO:'NO', tutor:'NO',
-      jefeDepartamento:'NO', carreraGeneral:'SI', cargoDirectivo:'Dirección', tipoCentro:'A',
-      islaNoCapitalina:'NO', islaBaleares:'Mallorca', vallAran:'NO', pagaExtra:'NO', irpf:0.19 },
+    profile:perfilFijo({ cuerpo:'597-Maestros', situacionLaboral:'clasesPasivas', anios:20, carreraGeneral:'SI', cargoDirectivo:'Dirección', irpf:0.19 }),
   },
   {
     id:'inspector-25', title:'Inspector veterano',
     desc:'510-Inspección · 25 años · Carrera profesional',
-    profile:{ cuerpo:'510-Inspección', situacionLaboral:'clasesPasivas', anios:25, maestroESO:'NO', tutor:'NO',
-      jefeDepartamento:'NO', carreraGeneral:'SI', cargoDirectivo:'Sin cargo', tipoCentro:'A',
-      islaNoCapitalina:'NO', islaBaleares:'Mallorca', vallAran:'NO', pagaExtra:'NO', irpf:0.19 },
+    profile:perfilFijo({ cuerpo:'510-Inspección', situacionLaboral:'clasesPasivas', anios:25, carreraGeneral:'SI', irpf:0.19 }),
   },
 ];
 
@@ -6035,6 +6205,8 @@ document.getElementById('adminSidebar').addEventListener('click', e => {
 });
 buildAdmin();
 recompute();
+appLista = true;
+if (enlace) avisoPerfil('Perfil cargado desde el enlace.');
 document.getElementById('provenanceLegendGlobal').innerHTML = `<h4>Procedencia de los datos</h4>${provenanceLegendHtml()}`;
 </script>
 </body>

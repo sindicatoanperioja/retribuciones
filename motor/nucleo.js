@@ -268,9 +268,12 @@ function textoFicha(community, texto){
   return String(texto).replace(/\{([A-Za-z]+)\.(\w+)\}/g, (todo, campo, columna) => {
     const v = datos[campo] ? datos[campo][columna] : undefined;
     if (typeof v !== 'number') return todo;
-    const [entero, decimales] = v.toFixed(2).split('.');
-    return entero.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + decimales;
+    return importeEnTexto(v);
   });
+}
+function importeEnTexto(v){
+  const [entero, decimales] = v.toFixed(2).split('.');
+  return entero.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + decimales;
 }
 function resolveSalaryData(community){
   const def = COMUNIDADES[community];
@@ -473,14 +476,10 @@ function scaleItems(items, k){
 // Baleares' calc() reads flags.funcionario==='carrera' to gate its seniority-scaled autonomous
 // complement — a structurally different concept from the national 3-way "Situación Laboral" field
 // (it means "not an interino/prácticas hire"). Anything other than Interino/Laboral counts as "carrera".
-function buildFlags(profile){
-  const situFlag = normSituacion(profile.situacionLaboral);
-  // Inspección (idx 8) no puede ser tutor/a, jefe/a de departamento, director/a de EOEP ni maestro/a de 1º-2º
-  // de ESO: esos interruptores no le suman nada (antes, en comunidades sin complemento de cargo de Inspector
-  // como Asturias o Murcia, un Inspector con "Jefe de departamento" activado cobraba +83€/+148€ al mes).
-  if (cuerpoIndex(profile.cuerpo) === 8){
-    profile = Object.assign({}, profile, { tutor:'NO', jefeDepartamento:'NO', directorEOEP:'NO', maestroESO:'NO' });
-  }
+function buildFlags(perfil, community){
+  const situFlag = normSituacion(perfil.situacionLaboral);
+  // Las opciones de otra comunidad, y las de docente en Inspección, no cuentan (ver perfil.js).
+  const profile = perfilEnComunidad(perfil, community);
   return {
     maestroESO: profile.maestroESO, tutor: profile.tutor,
     islaNoCapitalina: profile.islaNoCapitalina, funcionario: situFlag === 'interino' ? 'interino' : 'carrera',
@@ -508,7 +507,7 @@ function computeCommunity(community, profile){
   }
   // El cuerpo de Inspección no cobra cargo directivo; su jefatura va aparte, más abajo.
   const cargoAmt = (idx === 8) ? 0 : cargoAmtRaw;
-  const flags = buildFlags(profile);
+  const flags = buildFlags(profile, community);
   const sing = resolveSingulares(def, idx, flags.jefeDepartamento, cargoAmt, flags.directorEOEP);
   flags.jefeDepartamento = sing.jefeFlag;
   flags.directorEOEP = sing.eoepFlag;
@@ -599,13 +598,17 @@ function computeAll(profile, today, wantItems){
 // ---------- JEFE DE INSPECCIÓN ----------
 // Incremento mensual (14 pagas) sobre el inspector sin cargo, por comunidad. 0 = sin importe documentado.
 
+// @perfil
+
 global.SalaryEngine = {
   CUERPOS, CUERPO_ORDER: CUERPOS, CUERPO_SELECT_OPTIONS, CUERPO_ALIASES, CUERPO_598_LABEL, CUERPO_598_SHORT, COMUNIDADES, COMUNIDAD_ORDER, CARGOS, TIPOS,
   CARGO_TABLE, setCargoTable, getCargoAmount, emptyCargoTable,
   groupOf, cuerpoIndex, computeCommunity, computeNational, computeAll, normSituacion, resolveSingulares,
   buildFlags, lineasDelMes, lineasDeLaExtra, jornadaFactor, JEFE_INSPECCION,
   GENERIC_DATA, GENERIC_FIELDS, SS_RATES, getOverride, setOverride, setGenericData,
-  resolveSalaryData, resolveAllSalaryData, recalcMadridCargoDirectivo, VALORES_IGNORADOS, FICHAS, textoFicha
+  resolveSalaryData, resolveAllSalaryData, recalcMadridCargoDirectivo, VALORES_IGNORADOS, FICHAS, textoFicha,
+  PERFIL_BASE, SITUACIONES, TABLAS_CARGO, INTERRUPTORES, opcionesPropias, cargosPosibles, islasPosibles, perfilEnComunidad,
+  normalizarPerfil, codificarPerfil, decodificarPerfil, resumenPerfil, textoDelCaso
 };
 if (typeof module !== 'undefined') module.exports = global.SalaryEngine;
 

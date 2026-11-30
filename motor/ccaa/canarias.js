@@ -92,6 +92,8 @@ COMUNIDADES['Canarias'].jefeInspeccionExtra = 0.8919;
 
 // ---- Ficha: lo que se enseña en Datos CCAA ---------------------------------------------------------------
 FICHAS['Canarias'] = {
+  // Opciones del perfil que solo cuentan en esta comunidad.
+  opcionesPropias: ['islaNoCapitalina'],
   updated:'2026-10-01', notes:'Destino y específico propios (no el genérico) · Sexenio: tabla reducida en la paga extra · Inspección: específico propio, muy superior, sin complemento de cargo aparte · Residencia: trienios distintos isla capitalina/no capitalina · J. Estudios Adjunto varía por tamaño de centro, solo existe en Secundaria tipos A-D (no hay tipos E/F ahí).',
       fuentes: [
         {label:'BOC — Decreto 52/2009, jefaturas de la Inspección de Educación (art. 7 y disposición transitoria primera)', url:'https://www.gobiernodecanarias.org/boc/2009/097/003.html'},

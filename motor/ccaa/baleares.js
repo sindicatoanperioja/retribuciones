@@ -108,6 +108,8 @@ COMUNIDADES['Baleares (Islas)'].salaryData.jefeInspeccion = soloInspeccion(0);  
 
 // ---- Ficha: lo que se enseña en Datos CCAA ---------------------------------------------------------------
 FICHAS['Baleares (Islas)'] = {
+  // Opciones del perfil que solo cuentan en esta comunidad.
+  opcionesPropias: ['islaBaleares'],
   updated:'2026-10-01', notes:'Autonómico escalonado por años como funcionario (sin ningún año, importe fijo) · Residencia: base por isla/grupo + cobertura donde aplica (Menorca/Eivissa/Formentera) · Carrera profesional en tramos 1º/2º (distinto para Inspección) · Complemento de cargo de Inspector aparte · Adicional Maestro ESO en la extra · No modelado: ATD, Complement de penositat/perillositat/toxicitat · Cargo directivo actualizado al incremento vigente desde el 25/05/2026 (antes, tabla anterior sin actualizar).',
       fuentes: [
         {label:'Govern de les Illes Balears — Taules retributives 2026 (intranet CAIB)', url:'https://intranet.caib.es/sites/nominadelprofessorat/ca/l/taules_retributives_2026/?mcont=181557'}
