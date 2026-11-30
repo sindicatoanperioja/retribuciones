@@ -805,7 +805,11 @@ footer.appfoot .app-version{font-weight:600; margin-bottom:0;}
     grid-column:1/-1; display:grid; grid-template-columns:1fr 1fr; gap:8px 14px;
     height:auto; padding:10px 14px; border-radius:22px;
   }
-  .pb-switch-field{justify-content:center;}
+  /* Dos columnas iguales: si un nombre no cabe, pasa a dos líneas en vez de salirse del recuadro, y los
+     interruptores quedan alineados. */
+  .pb-switch-group{grid-template-columns:minmax(0,1fr) minmax(0,1fr); column-gap:16px; padding-inline:12px;}
+  .pb-switch-field{justify-content:space-between; gap:6px; min-width:0;}
+  .pb-switch-field label{white-space:normal; min-width:0; line-height:1.2; text-align:left;}
   .pb-row2{display:grid; grid-template-columns:1fr 1fr; gap:10px; row-gap:10px;}
   .pb-group{width:100%; max-width:none; margin-inline:0; justify-content:center;}
   .pb-row2 > .pb-field{grid-column:1/-1; align-items:center;}
@@ -1081,7 +1085,7 @@ footer.appfoot .app-version{font-weight:600; margin-bottom:0;}
     <p>Motor de cálculo replicado formula a fórmula desde <code>comparativa.xlsx</code> (hojas <em>Retribuciones</em> y
     <em>Nómina mensual</em>), revisado y corregido comunidad por comunidad contra las tablas oficiales de retribuciones
     2026.</p>
-    <p class="app-version">Versión de la app: 2026.12.01.3</p>
+    <p class="app-version">Versión de la app: 2026.12.01.4</p>
     <p>ANPE La Rioja · <a href="https://www.anperioja.es">www.anperioja.es</a> · rioja@anpe.es</p>
   </footer>
 </div>
