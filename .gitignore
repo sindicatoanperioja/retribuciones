@@ -1,1 +1,7 @@
 .claude/
+
+# Documentos y pruebas antiguas: solo en este equipo. El repositorio y la web son públicos.
+documentacion/
+motor/historico/
+*.xlsx
+*.pdf

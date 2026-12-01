@@ -53,6 +53,6 @@ El gancho `.githooks/pre-commit` ejecuta la comprobación antes de cada commit y
 
 La foto de referencia solo dice que nada ha cambiado sin verse. No demuestra que una cifra sea correcta. Para eso está `verificadas.json`: cada vez que se confirme un importe con un documento, conviene añadirlo ahí.
 
-## Comprobaciones antiguas
+## Lo que no se sube
 
-`motor/historico/` guarda las que comparaban con el Excel original (`comparativa.xlsx`). La app se ha apartado de él a propósito en muchos puntos, así que ya no sirven para decidir si algo está bien.
+El repositorio y la web son públicos y cada `git push` los actualiza. Los documentos (`documentacion/`, cualquier Excel o PDF) y las comprobaciones antiguas contra el Excel original (`motor/historico/`) se quedan solo en el equipo; `.gitignore` los deja fuera. No añadirlos a la fuerza.
