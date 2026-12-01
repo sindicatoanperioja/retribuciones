@@ -114,8 +114,12 @@ for (const [opcion, [valor, duena]] of Object.entries(SOLO_DE)) for (const c of 
     const vuelta = E.decodificarPerfil(E.codificarPerfil(p));
     const distinto = Object.keys(p).filter(k => p[k] !== (vuelta || {})[k]);
     if (distinto.length) { add('Un-perfil-no-vuelve-igual-del-enlace', `${p.comunidadRef} | ${short(p.cuerpo)} | ${distinto.join(', ')}`); break; }
-    const r = calc(p.comunidadRef, p, true);
-    if (!r.error && /undefined|NaN|null/.test(E.textoDelCaso(p, r) + E.resumenPerfil(p))) add('Texto-de-caso-con-huecos', `${p.comunidadRef} | ${short(p.cuerpo)}`);
+    // El enlace, leído como lo lee la app, y sin caracteres que corten un enlace al pegarlo en un mensaje.
+    const enlace = E.enlaceDelCaso(p);
+    const leido = E.decodificarPerfil(decodeURIComponent(enlace.split('#perfil=')[1]));
+    if (!leido || Object.keys(p).some(k => p[k] !== leido[k])) { add('El-enlace-no-abre-el-mismo-caso', `${p.comunidadRef} | ${short(p.cuerpo)}`); break; }
+    if (!/^https:\/\/[A-Za-z0-9.\/#=&%_-]+$/.test(enlace)) { add('Enlace-con-caracteres-que-lo-cortan', enlace); break; }
+    if (/undefined|NaN|null/.test(E.resumenPerfil(p))) add('Resumen-con-huecos', `${p.comunidadRef} | ${short(p.cuerpo)}`);
   }
   const basura = E.normalizarPerfil({ cuerpo: 'x', anios: 999, irpf: 'mucho', comunidadRef: 'Narnia', cargoDirectivo: 'Rey', tutor: 'quizá' });
   if (basura.anios !== 50 || basura.comunidadRef !== E.PERFIL_BASE.comunidadRef || basura.cargoDirectivo !== 'Sin cargo' || basura.tutor !== 'NO' || basura.irpf !== E.PERFIL_BASE.irpf)

@@ -3,7 +3,7 @@
 ## Dónde se escribe cada cosa
 
 - Todo lo de una comunidad está en su ficha, `motor/ccaa/<comunidad>.js`: cargos directivos, sueldos, cálculo, jefe de inspección y lo que enseña «Datos CCAA» (fecha, notas, fuentes, marcos de procedencia, observaciones y dudas).
-- Lo que elige el docente está en `motor/perfil.js`: valores de partida y válidos, enlace, resumen y texto del caso. Una opción que solo cuente en una comunidad se declara en su ficha, en `opcionesPropias`.
+- Lo que elige el docente está en `motor/perfil.js`: valores de partida y válidos, enlace del caso y resumen. La app está publicada en abierto en https://sindicatoanperioja.github.io/retribuciones/ y cada `git push` la actualiza. Una opción que solo cuente en una comunidad se declara en su ficha, en `opcionesPropias`.
 - Lo común a todas (datos del Ministerio, plantilla, sumas, cotizaciones) está en `motor/nucleo.js`. `motor/engine.js` solo sirve para cargar el motor desde node.
 - La pantalla se escribe en `index.html`, fuera del bloque marcado `motor:inicio` / `motor:fin`. Ese bloque se genera solo; lo que se edite dentro se pierde.
 - En las observaciones no se copian importes de la ficha: se escribe `{campo.columna}`, por ejemplo `{jefeInspeccion.8} €` o `{sexenio.sin} €`, y la app pone la cifra.

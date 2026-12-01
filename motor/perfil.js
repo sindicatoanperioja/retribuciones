@@ -2,7 +2,7 @@
 // EL PERFIL DEL DOCENTE
 // Todo lo que se elige en "Situación profesional" está definido aquí: valores de partida, valores
 // válidos, qué opciones cuentan en cada caso y cómo se escribe un perfil para guardarlo, enviarlo en un
-// enlace o contarlo en un texto. Cada comunidad declara en su ficha sus opciones propias
+// enlace o resumirlo. Cada comunidad declara en su ficha sus opciones propias
 // (`opcionesPropias`: isla, Vall d'Aran); en las demás comunidades no cuentan.
 // ============================================================================
 const PERFIL_BASE = Object.freeze({
@@ -100,7 +100,7 @@ function decodificarPerfil(texto){
   return normalizarPerfil(d);
 }
 
-// ---- Contar un perfil con palabras -------------------------------------------------------------------
+// ---- Resumir un perfil con palabras -------------------------------------------------------------------
 // Las opciones activadas que de verdad cuentan en la comunidad y el cuerpo elegidos.
 function opcionesActivas(perfil){
   const p = perfilEnComunidad(perfil, perfil.comunidadRef);
@@ -117,23 +117,7 @@ function resumenPerfil(perfil){
   if (activas.length) partes.push(activas.join(', '));
   return partes.join(' · ');
 }
-// El caso entero en texto, para pegarlo en un correo. `r` es el resultado de computeNational.
-function textoDelCaso(perfil, r){
-  const p = normalizarPerfil(perfil);
-  const euros = v => importeEnTexto(v) + ' €';
-  const filas = [
-    `Nómina estimada en ${p.comunidadRef}`,
-    `${p.cuerpo}, ${p.anios} años de servicio, ${SITUACIONES[p.situacionLaboral]}` + (p.jornada !== 'completa' ? `, jornada ${p.jornada}` : '')
-  ];
-  const extras = [];
-  if (p.cargoDirectivo !== 'Sin cargo') extras.push(p.cargoDirectivo
-    + (p.cargoDirectivo === JEFE_INSPECCION ? '' : ` (${TABLAS_CARGO[p.tablaCargo]}, tamaño ${p.tipoCentro})`));
-  extras.push(...opcionesActivas(p));
-  if (extras.length) filas.push(extras.join(', '));
-  filas.push('',
-    `Bruto anual: ${euros(r.annual)}`,
-    `Bruto ${p.pagaExtra === 'SI' ? 'del mes con paga extra' : 'mensual'}: ${euros(r.mensualBruto)}`,
-    `Líquido estimado de ese mes, con un ${String(+(p.irpf * 100).toFixed(2)).replace('.', ',')} % de IRPF: ${euros(r.liquido)}`,
-    '', 'Cálculo orientativo de ANPE La Rioja con las tablas de 2026.');
-  return filas.join('\n');
-}
+// El enlace que abre la app con este perfil ya relleno. Apunta siempre a la web pública, porque desde el
+// enlace de claude.ai los datos de la dirección no llegan a la app.
+const WEB_PUBLICA = 'https://sindicatoanperioja.github.io/retribuciones/';
+function enlaceDelCaso(perfil){ return WEB_PUBLICA + '#perfil=' + codificarPerfil(perfil); }

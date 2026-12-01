@@ -608,7 +608,7 @@ global.SalaryEngine = {
   GENERIC_DATA, GENERIC_FIELDS, SS_RATES, getOverride, setOverride, setGenericData,
   resolveSalaryData, resolveAllSalaryData, recalcMadridCargoDirectivo, VALORES_IGNORADOS, FICHAS, textoFicha,
   PERFIL_BASE, SITUACIONES, TABLAS_CARGO, INTERRUPTORES, opcionesPropias, cargosPosibles, islasPosibles, perfilEnComunidad,
-  normalizarPerfil, codificarPerfil, decodificarPerfil, resumenPerfil, textoDelCaso
+  normalizarPerfil, codificarPerfil, decodificarPerfil, resumenPerfil, enlaceDelCaso
 };
 if (typeof module !== 'undefined') module.exports = global.SalaryEngine;
 

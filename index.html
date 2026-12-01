@@ -830,7 +830,7 @@ footer.appfoot .app-version{font-weight:600; margin-bottom:0;}
   .pb-acciones button::before{content:''; position:absolute; top:-7px; bottom:-7px; left:0; right:0;}
   .pb-acciones .hint{flex:0 0 100%; text-align:center; font-size:.7rem;}
   .pb-acciones .hint.reposo{display:none;}
-  .pb-caso{height:120px; font-size:.75rem; padding:8px 10px;}
+  .pb-caso{font-size:.75rem; padding:6px 10px;}
 }
 </style>
 </head>
@@ -981,11 +981,11 @@ footer.appfoot .app-version{font-weight:600; margin-bottom:0;}
       </div>
     </div>
     <div class="profile-bar-row toggle-row pb-acciones">
-      <button type="button" id="btnCopiarCaso">Copiar este caso</button>
+      <button type="button" id="btnCopiarEnlace">Copiar enlace del caso</button>
       <button type="button" id="btnPerfilNuevo">Empezar de cero</button>
       <p class="hint reposo" id="perfilAviso" role="status">Tu perfil se recuerda en este navegador.</p>
     </div>
-    <textarea id="perfilCaso" class="pb-caso" rows="9" readonly hidden aria-label="Texto del caso para copiar"></textarea>
+    <input type="text" id="perfilEnlace" class="pb-caso" readonly hidden aria-label="Enlace del caso para copiar">
     </div>
   </div>
 
@@ -1085,7 +1085,7 @@ footer.appfoot .app-version{font-weight:600; margin-bottom:0;}
     <p>Motor de cálculo replicado formula a fórmula desde <code>comparativa.xlsx</code> (hojas <em>Retribuciones</em> y
     <em>Nómina mensual</em>), revisado y corregido comunidad por comunidad contra las tablas oficiales de retribuciones
     2026.</p>
-    <p class="app-version">Versión de la app: 2026.12.01.4</p>
+    <p class="app-version">Versión de la app: 2026.12.01.5</p>
     <p>ANPE La Rioja · <a href="https://www.anperioja.es">www.anperioja.es</a> · rioja@anpe.es</p>
   </footer>
 </div>
@@ -3704,7 +3704,7 @@ function computeAll(profile, today, wantItems){
 // EL PERFIL DEL DOCENTE
 // Todo lo que se elige en "Situación profesional" está definido aquí: valores de partida, valores
 // válidos, qué opciones cuentan en cada caso y cómo se escribe un perfil para guardarlo, enviarlo en un
-// enlace o contarlo en un texto. Cada comunidad declara en su ficha sus opciones propias
+// enlace o resumirlo. Cada comunidad declara en su ficha sus opciones propias
 // (`opcionesPropias`: isla, Vall d'Aran); en las demás comunidades no cuentan.
 // ============================================================================
 const PERFIL_BASE = Object.freeze({
@@ -3802,7 +3802,7 @@ function decodificarPerfil(texto){
   return normalizarPerfil(d);
 }
 
-// ---- Contar un perfil con palabras -------------------------------------------------------------------
+// ---- Resumir un perfil con palabras -------------------------------------------------------------------
 // Las opciones activadas que de verdad cuentan en la comunidad y el cuerpo elegidos.
 function opcionesActivas(perfil){
   const p = perfilEnComunidad(perfil, perfil.comunidadRef);
@@ -3819,26 +3819,10 @@ function resumenPerfil(perfil){
   if (activas.length) partes.push(activas.join(', '));
   return partes.join(' · ');
 }
-// El caso entero en texto, para pegarlo en un correo. `r` es el resultado de computeNational.
-function textoDelCaso(perfil, r){
-  const p = normalizarPerfil(perfil);
-  const euros = v => importeEnTexto(v) + ' €';
-  const filas = [
-    `Nómina estimada en ${p.comunidadRef}`,
-    `${p.cuerpo}, ${p.anios} años de servicio, ${SITUACIONES[p.situacionLaboral]}` + (p.jornada !== 'completa' ? `, jornada ${p.jornada}` : '')
-  ];
-  const extras = [];
-  if (p.cargoDirectivo !== 'Sin cargo') extras.push(p.cargoDirectivo
-    + (p.cargoDirectivo === JEFE_INSPECCION ? '' : ` (${TABLAS_CARGO[p.tablaCargo]}, tamaño ${p.tipoCentro})`));
-  extras.push(...opcionesActivas(p));
-  if (extras.length) filas.push(extras.join(', '));
-  filas.push('',
-    `Bruto anual: ${euros(r.annual)}`,
-    `Bruto ${p.pagaExtra === 'SI' ? 'del mes con paga extra' : 'mensual'}: ${euros(r.mensualBruto)}`,
-    `Líquido estimado de ese mes, con un ${String(+(p.irpf * 100).toFixed(2)).replace('.', ',')} % de IRPF: ${euros(r.liquido)}`,
-    '', 'Cálculo orientativo de ANPE La Rioja con las tablas de 2026.');
-  return filas.join('\n');
-}
+// El enlace que abre la app con este perfil ya relleno. Apunta siempre a la web pública, porque desde el
+// enlace de claude.ai los datos de la dirección no llegan a la app.
+const WEB_PUBLICA = 'https://sindicatoanperioja.github.io/retribuciones/';
+function enlaceDelCaso(perfil){ return WEB_PUBLICA + '#perfil=' + codificarPerfil(perfil); }
 
 global.SalaryEngine = {
   CUERPOS, CUERPO_ORDER: CUERPOS, CUERPO_SELECT_OPTIONS, CUERPO_ALIASES, CUERPO_598_LABEL, CUERPO_598_SHORT, COMUNIDADES, COMUNIDAD_ORDER, CARGOS, TIPOS,
@@ -3848,7 +3832,7 @@ global.SalaryEngine = {
   GENERIC_DATA, GENERIC_FIELDS, SS_RATES, getOverride, setOverride, setGenericData,
   resolveSalaryData, resolveAllSalaryData, recalcMadridCargoDirectivo, VALORES_IGNORADOS, FICHAS, textoFicha,
   PERFIL_BASE, SITUACIONES, TABLAS_CARGO, INTERRUPTORES, opcionesPropias, cargosPosibles, islasPosibles, perfilEnComunidad,
-  normalizarPerfil, codificarPerfil, decodificarPerfil, resumenPerfil, textoDelCaso
+  normalizarPerfil, codificarPerfil, decodificarPerfil, resumenPerfil, enlaceDelCaso
 };
 if (typeof module !== 'undefined') module.exports = global.SalaryEngine;
 
@@ -4013,7 +3997,7 @@ const SITUACION_LABELS = E.SITUACIONES;
 // navegador; si no, el de partida. Qué vale y qué no lo decide el motor (motor/perfil.js).
 const CLAVE_PERFIL = 'anpe-retribuciones-perfil';
 function perfilDelEnlace(){
-  const m = /[#&]perfil=([^#]+)/.exec(window.location.hash || '');
+  const m = /#perfil=([^#]+)/.exec(window.location.hash || '');
   if (!m) return null;
   try { return E.decodificarPerfil(decodeURIComponent(m[1])); } catch(e){ return null; }
 }
@@ -4271,13 +4255,18 @@ function recompute(){
   renderNomina();
   renderAnalisis();
   renderComparaNomina();
-  if (appLista) guardarPerfil();
+  if (appLista){ guardarPerfil(); quitarPerfilDeLaDireccion(); }
+}
+// En cuanto cambias algo, la dirección deja de llevar el perfil del enlace: si recargas, sale el tuyo.
+function quitarPerfilDeLaDireccion(){
+  if (!/#perfil=/.test(window.location.hash)) return;
+  try { window.history.replaceState(null, '', window.location.pathname + window.location.search); } catch(e){ /* se queda */ }
 }
 // Hasta que arranca del todo no se guarda: abrir un enlace no pisa tu perfil mientras no cambies nada.
 let appLista = false;
 
 /* ---------------------------------------------------------------------------
-   Copiar el caso y empezar de cero
+   Copiar el enlace del caso, abrir uno y empezar de cero
 --------------------------------------------------------------------------- */
 // El aviso se retira solo a los pocos segundos, salvo que pida hacer algo (fijo).
 const AVISO_EN_REPOSO = document.getElementById('perfilAviso').textContent;
@@ -4289,28 +4278,39 @@ function avisoPerfil(texto, fijo){
   p.classList.remove('reposo');
   if (!fijo) esperaAviso = setTimeout(() => { p.textContent = AVISO_EN_REPOSO; p.classList.add('reposo'); }, 5000);
 }
-document.getElementById('btnCopiarCaso').addEventListener('click', () => {
-  const r = E.computeNational(state.comunidadRef, buildProfile(), new Date(), true);
-  const caja = document.getElementById('perfilCaso');
-  if (r.error){ avisoPerfil(r.message, true); return; }
-  caja.value = E.textoDelCaso(state, r);
-  const hecho = () => { caja.hidden = true; avisoPerfil('Caso copiado. Pégalo en un correo o en un mensaje.'); };
-  // Si el navegador no deja copiar solo, se enseña el texto seleccionado.
+document.getElementById('btnCopiarEnlace').addEventListener('click', () => {
+  const caja = document.getElementById('perfilEnlace');
+  caja.value = E.enlaceDelCaso(state);
+  const hecho = () => { caja.hidden = true; avisoPerfil('Enlace copiado. Pégalo en un correo o en WhatsApp.'); };
+  // Si el navegador no deja copiar solo, se enseña el enlace seleccionado.
   const aMano = () => {
     caja.hidden = false; caja.focus(); caja.select();
     let copiado = false;
     try { copiado = document.execCommand('copy'); } catch(e){ copiado = false; }
-    if (copiado) hecho(); else avisoPerfil('Copia el texto seleccionado.', true);
+    if (copiado) hecho(); else avisoPerfil('Copia el enlace seleccionado.', true);
   };
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(caja.value).then(hecho, aMano);
   else aMano();
 });
-document.getElementById('btnPerfilNuevo').addEventListener('click', () => {
-  Object.assign(state, E.normalizarPerfil(), { comparaPicker: [E.PERFIL_BASE.comunidadRef] });
+function ponerPerfil(perfil, aviso){
+  Object.assign(state, perfil, { comparaPicker: [perfil.comunidadRef] });
   sincronizarFormulario();
+  document.getElementById('perfilEnlace').hidden = true;
+  avisoPerfil(aviso);
+}
+// Un enlace pegado en una pestaña que ya tiene la app abierta. Como al abrirlo, no pisa tu perfil
+// guardado mientras no cambies nada.
+window.addEventListener('hashchange', () => {
+  const perfil = perfilDelEnlace();
+  if (!perfil) return;
+  ponerPerfil(perfil, 'Perfil cargado desde el enlace.');
+  appLista = false;
   recompute();
-  document.getElementById('perfilCaso').hidden = true;
-  avisoPerfil('Perfil de partida.');
+  appLista = true;
+});
+document.getElementById('btnPerfilNuevo').addEventListener('click', () => {
+  ponerPerfil(E.normalizarPerfil(), 'Perfil de partida.');
+  recompute();
 });
 
 function renderResultados(){
